@@ -268,9 +268,16 @@ impl RootView {
                             .as_ref()
                             .map(|(_, at, _)| Instant::now() >= *at)
                             .unwrap_or(false);
-                        let overlay_open =
-                            this.open_dropdown.is_some() || this.ctx_menu.is_some();
-                        if expired || overlay_open {
+                        let waiting_bounds = this
+                            .open_dropdown
+                            .map(|k| {
+                                this.dropdown_bounds
+                                    .get(k)
+                                    .map(|c| c.borrow().is_none())
+                                    .unwrap_or(false)
+                            })
+                            .unwrap_or(false);
+                        if expired || waiting_bounds {
                             this.toast = None;
                             cx.notify();
                         }
@@ -724,7 +731,7 @@ impl Focusable for RootView {
 }
 
 impl Render for RootView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let snapshot = with_state(&self.shared, |s| {
             (
                 s.games.clone(),
@@ -823,10 +830,10 @@ impl Render for RootView {
         }
 
         if let Some(key) = self.open_dropdown {
-            root = root.child(self.dropdown_layer(key, cx));
+            root = root.child(self.dropdown_layer(key, window.viewport_size(), cx));
         }
         if self.ctx_menu.is_some() {
-            root = root.child(self.ctx_menu_el(cx));
+            root = root.child(self.ctx_menu_el(window.viewport_size(), cx));
         }
         if self.info_game.is_some() {
             root = root.child(self.info_modal(cx));
@@ -1129,7 +1136,6 @@ impl RootView {
                         MouseButton::Right,
                         cx.listener(move |this, ev: &MouseDownEvent, _, cx| {
                             cx.stop_propagation();
-                            eprintln!("[ctx] right-click at {:?}", ev.position);
                             this.ctx_menu = Some((
                                 gid.clone(),
                                 f32::from(ev.position.x),
@@ -2670,8 +2676,7 @@ impl RootView {
             .into_any_element()
     }
 
-    fn ctx_menu_el(&self, cx: &mut Context<Self>) -> AnyElement {
-        eprintln!("[ctx] menu render");
+    fn ctx_menu_el(&self, win: Size<Pixels>, cx: &mut Context<Self>) -> AnyElement {
         let Some((gid, x, y)) = self.ctx_menu.clone() else {
             return div().into_any_element();
         };
@@ -2681,14 +2686,20 @@ impl RootView {
         let Some(game) = game else {
             return div().into_any_element();
         };
-        let left = x.min(1920. - 248.);
-        let top = y.min(1080. - 176.);
+        let win_w = f32::from(win.width);
+        let win_h = f32::from(win.height);
+        let left = x.min((win_w - 248.).max(8.)).max(8.);
+        let top = y.min((win_h - 176.).max(8.)).max(8.);
 
         let info_game = game.clone();
         let edit_game = game.clone();
         let delete_id = gid.clone();
 
         div()
+            .absolute()
+            .left(px(0.))
+            .top(px(0.))
+            .size_full()
             .child(
                 div()
                     .id("ctx-blocker")
@@ -3332,7 +3343,12 @@ impl RootView {
             .into_any_element()
     }
 
-    fn dropdown_layer(&self, key: &'static str, cx: &mut Context<Self>) -> AnyElement {
+    fn dropdown_layer(
+        &self,
+        key: &'static str,
+        win: Size<Pixels>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let Some(cell) = self.dropdown_bounds.get(key) else {
             return div().into_any_element();
         };
@@ -3358,6 +3374,14 @@ impl RootView {
                     .text_color(if selected { ink() } else { ink2() })
                     .hover(|s| s.bg(field()))
                     .cursor_pointer()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        {
+                            let label_log = label.clone();
+                            cx.listener(move |_, _, _, _| {
+                            })
+                        },
+                    )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.dropdown_apply(key, value.clone(), cx);
                     }))
@@ -3370,10 +3394,20 @@ impl RootView {
             .collect();
 
         let width = f32::from(bounds.size.width).max(190.);
-        let top = f32::from(bounds.bottom()) + 6.;
-        let left = f32::from(bounds.left());
+        let win_w = f32::from(win.width);
+        let win_h = f32::from(win.height);
+        let menu_h = opts.len() as f32 * 38. + 12.;
+        let mut top = f32::from(bounds.bottom()) + 6.;
+        if top + menu_h > win_h - 8. {
+            top = (f32::from(bounds.top()) - menu_h - 6.).max(8.);
+        }
+        let left = f32::from(bounds.left()).clamp(8., (win_w - width - 8.).max(8.));
 
         div()
+            .absolute()
+            .left(px(0.))
+            .top(px(0.))
+            .size_full()
             .child(
                 div()
                     .id("dropdown-blocker")
