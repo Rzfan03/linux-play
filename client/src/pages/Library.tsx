@@ -1,5 +1,6 @@
 import { For, Show, createEffect, createSignal, onSettled } from "solid-js";
-import { GameDto, Session, heroArt, ping, portraitArt } from "../api";
+import { GameDto, Session, ping } from "../api";
+import { useArtBlob } from "../art";
 import { playSfx } from "../sfx";
 
 export function Library(props: {
@@ -30,6 +31,13 @@ export function Library(props: {
     },
   );
 
+  const heroUrls = props.games.map((g) =>
+    useArtBlob(props.session, () => g.art_capsule ?? g.art_portrait),
+  );
+  const portUrls = props.games.map((g) =>
+    useArtBlob(props.session, () => g.art_portrait ?? g.art_capsule),
+  );
+
   const current = () => props.games[sel()] as GameDto | undefined;
 
   function tap(i: number) {
@@ -49,15 +57,16 @@ export function Library(props: {
     <div class="screen">
       <div class="libhero">
         <For each={props.games}>
-          {(g, i) => {
-            const url = heroArt(props.session, g);
-            return (
-              <div
-                class={`hero-layer ${i() === sel() ? "on" : ""}`}
-                style={url ? { "background-image": `url("${url}")` } : undefined}
-              />
-            );
-          }}
+          {(g, i) => (
+            <div
+              class={`hero-layer ${i() === sel() ? "on" : ""}`}
+              style={
+                heroUrls[i()]()
+                  ? { "background-image": `url("${heroUrls[i()]()}")` }
+                  : undefined
+              }
+            />
+          )}
         </For>
       </div>
 
@@ -108,7 +117,6 @@ export function Library(props: {
               <div class="carousel" ref={carouselEl}>
                 <For each={props.games}>
                   {(game, i) => {
-                    const art = portraitArt(props.session, game);
                     return (
                       <button
                         class={`gtile ${i() === sel() ? "sel" : ""}`}
@@ -120,12 +128,12 @@ export function Library(props: {
                       >
                         <div class="art">
                           <Show
-                            when={art}
+                            when={portUrls[i()]()}
                             fallback={
                               <div class="art-glyph">{game.title.charAt(0) || "?"}</div>
                             }
                           >
-                            <img src={art!} alt="" />
+                            {(u) => <img src={u()} alt="" />}
                           </Show>
                         </div>
                       </button>

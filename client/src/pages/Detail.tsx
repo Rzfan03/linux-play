@@ -1,5 +1,6 @@
 import { Show } from "solid-js";
-import { GameDto, Session, heroArt } from "../api";
+import { GameDto, Session } from "../api";
+import { useArtBlob } from "../art";
 import { Icon } from "../components/Icon";
 import { playSfx } from "../sfx";
 
@@ -10,7 +11,7 @@ export function Detail(props: {
   onPlay: (g: GameDto) => void;
   onEditController: () => void;
 }) {
-  const art = () => heroArt(props.session, props.game);
+  const art = useArtBlob(props.session, () => props.game.art_capsule ?? props.game.art_portrait);
   return (
     <div class="screen">
       <div class="detail-hero">

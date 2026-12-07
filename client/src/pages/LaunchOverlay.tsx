@@ -1,5 +1,6 @@
 import { Show, createEffect, createSignal } from "solid-js";
-import { GameDto, Session, heroArt, deviceName } from "../api";
+import { GameDto, Session, deviceName } from "../api";
+import { useArtBlob } from "../art";
 import { Icon } from "../components/Icon";
 
 /** Transisi peluncuran ringkas: key art, brand + judul, divider, satu status,
@@ -45,7 +46,7 @@ export function LaunchOverlay(props: {
     },
   );
 
-  const art = () => heroArt(props.session, props.game);
+  const art = useArtBlob(props.session, () => props.game.art_capsule ?? props.game.art_portrait);
 
   return (
     <div

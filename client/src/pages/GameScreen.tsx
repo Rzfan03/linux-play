@@ -5,7 +5,8 @@ import {
   createStore,
   onSettled,
 } from "solid-js";
-import { GameDto, Session, heroArt, loadLayout, saveLayout } from "../api";
+import { GameDto, Session, loadLayout, saveLayout } from "../api";
+import { useArtBlob } from "../art";
 import { Icon } from "../components/Icon";
 import { playSfx } from "../sfx";
 
@@ -138,6 +139,13 @@ export function GameScreen(props: {
   const [selId, setSelId] = createSignal<string>("abxy");
   const [pressedId, setPressedId] = createSignal<string | null>(null);
   const [stageScale, setStageScale] = createSignal(1);
+  const [streamState, setStreamState] = createSignal<
+    "idle" | "connecting" | "live" | "error"
+  >("idle");
+  let pcRef: RTCPeerConnection | null = null;
+  let dcRef: RTCDataChannel | null = null;
+  let dpadCode: string | null = null;
+  let touchActive = false;
   let stageEl: HTMLDivElement | undefined;
   let videoEl: HTMLVideoElement | undefined;
   let savedSnapshot = JSON.stringify({ items: init.items, showLabels: init.showLabels });
@@ -158,17 +166,75 @@ export function GameScreen(props: {
       setStageScale(Math.min(r.width / DW, r.height / DH) || 1);
     });
     if (stageEl) ro.observe(stageEl);
-    // WebRTC: coba negosiasi; stub host membalas 501, jadi artwork tetap tampil.
     if (props.game) void tryStream();
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      try {
+        dcRef?.close();
+        pcRef?.close();
+      } catch {
+        /* abaikan */
+      }
+    };
   });
 
-  async function tryStream() {
+  function sendInput(obj: Record<string, unknown>) {
     try {
-      const pc = new RTCPeerConnection();
+      if (dcRef && dcRef.readyState === "open") dcRef.send(JSON.stringify(obj));
+    } catch {
+      /* abaikan */
+    }
+  }
+
+  function keyCodeFor(id: string, label: string): string | null {
+    if (id.startsWith("abxy")) {
+      const l = id.slice(-1);
+      return l === "A"
+        ? "Space"
+        : l === "B"
+          ? "Escape"
+          : l === "X"
+            ? "Tab"
+            : l === "Y"
+              ? "ShiftLeft"
+              : null;
+    }
+    switch (id) {
+      case "lt":
+        return "KeyQ";
+      case "lb":
+        return "KeyE";
+      case "rt":
+        return "KeyR";
+      case "rb":
+        return "KeyF";
+      case "menu":
+        return "Escape";
+      case "home":
+        return "MetaLeft";
+      default:
+        return /^[A-Z]$/.test(label) ? `Key${label}` : null;
+    }
+  }
+
+  async function tryStream() {
+    if (!props.game) return;
+    setStreamState("connecting");
+    try {
+      const pc = new RTCPeerConnection({ iceServers: [] });
+      pcRef = pc;
       pc.addTransceiver("video", { direction: "recvonly" });
+      dcRef = pc.createDataChannel("input");
       pc.ontrack = (ev) => {
         if (videoEl && ev.streams[0]) videoEl.srcObject = ev.streams[0];
+      };
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === "connected") setStreamState("live");
+        else if (
+          pc.connectionState === "failed" ||
+          pc.connectionState === "disconnected"
+        )
+          setStreamState("error");
       };
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
@@ -178,21 +244,28 @@ export function GameScreen(props: {
           "Content-Type": "application/json",
           "x-pair-code": props.session.code,
         },
-        body: JSON.stringify({
-          type: offer.type,
-          sdp: offer.sdp,
-        }),
-        signal: AbortSignal.timeout(5000),
+        body: JSON.stringify({ type: offer.type, sdp: offer.sdp }),
+        signal: AbortSignal.timeout(10000),
       });
-      if (!r.ok) return;
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const answer = (await r.json()) as RTCSessionDescriptionInit;
       await pc.setRemoteDescription(answer);
     } catch {
-      /* streaming belum aktif — mode preview artwork */
+      setStreamState("error");
+      props.onToast("Stream gagal terhubung ke host");
     }
   }
 
   function press(id: string, item?: CtlItem) {
+    const release = () => {
+      setPressedId(null);
+      if (dpadCode) {
+        sendInput({ t: "key", code: dpadCode, down: false });
+        dpadCode = null;
+      }
+      const code = item ? keyCodeFor(id, item.label) : keyCodeFor(id, "");
+      if (code) sendInput({ t: "key", code, down: false });
+    };
     return {
       onPointerDown: (e: PointerEvent) => {
         if (editing()) {
@@ -206,10 +279,27 @@ export function GameScreen(props: {
         } catch {
           /* abaikan */
         }
+        if (id === "dpad") {
+          const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+          const dx = e.clientX - (r.left + r.width / 2);
+          const dy = e.clientY - (r.top + r.height / 2);
+          dpadCode =
+            Math.abs(dx) > Math.abs(dy)
+              ? dx > 0
+                ? "ArrowRight"
+                : "ArrowLeft"
+              : dy > 0
+                ? "ArrowDown"
+                : "ArrowUp";
+          sendInput({ t: "key", code: dpadCode, down: true });
+        } else {
+          const code = item ? keyCodeFor(id, item.label) : keyCodeFor(id, "");
+          if (code) sendInput({ t: "key", code, down: true });
+        }
       },
-      onPointerUp: () => setPressedId(null),
-      onPointerCancel: () => setPressedId(null),
-      onPointerLeave: () => setPressedId(null),
+      onPointerUp: release,
+      onPointerCancel: release,
+      onPointerLeave: release,
     };
   }
 
@@ -246,6 +336,8 @@ export function GameScreen(props: {
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
     setPressedId(item.id);
+    let lastKx = 0;
+    let lastKy = 0;
     const move = (ev: PointerEvent) => {
       const r = el.getBoundingClientRect();
       const s = stageScale();
@@ -258,6 +350,9 @@ export function GameScreen(props: {
         dy = (dy / len) * max;
       }
       patchItem(item.id, { kx: dx, ky: dy });
+      sendInput({ t: "rel", dx: (dx - lastKx) * 1.5, dy: (dy - lastKy) * 1.5 });
+      lastKx = dx;
+      lastKy = dy;
     };
     const up = () => {
       patchItem(item.id, { kx: 0, ky: 0 });
@@ -314,7 +409,9 @@ export function GameScreen(props: {
     playSfx("back", 0.45);
   }
 
-  const bg = () => (props.game ? heroArt(props.session, props.game) : null);
+  const bgArt = useArtBlob(props.session, () =>
+    props.game ? (props.game.art_capsule ?? props.game.art_portrait) : null,
+  );
 
   function itemStyle(it: CtlItem) {
     const [w, h] = SIZE[it.kind];
@@ -332,9 +429,57 @@ export function GameScreen(props: {
 
   return (
     <div class="screen" ref={stageEl}>
-      <div class="gamebg">
-        <Show when={bg()}>{(u) => <img class="hero-move drifting" src={u()} alt="" />}</Show>
-        <video ref={videoEl} autoplay playsinline muted />
+      <div
+        class="gamebg"
+        onPointerDown={(e) => {
+          if (editing() || !props.game) return;
+          const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+          sendInput({
+            t: "abs",
+            x: (e.clientX - rect.left) / rect.width,
+            y: (e.clientY - rect.top) / rect.height,
+          });
+          sendInput({ t: "click", btn: "left", down: true });
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          touchActive = true;
+        }}
+        onPointerMove={(e) => {
+          if (!touchActive || editing()) return;
+          const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+          sendInput({
+            t: "abs",
+            x: (e.clientX - rect.left) / rect.width,
+            y: (e.clientY - rect.top) / rect.height,
+          });
+        }}
+        onPointerUp={() => {
+          if (!touchActive) return;
+          touchActive = false;
+          sendInput({ t: "click", btn: "left", down: false });
+        }}
+        onPointerCancel={() => {
+          if (!touchActive) return;
+          touchActive = false;
+          sendInput({ t: "click", btn: "left", down: false });
+        }}
+      >
+        <div
+          class="hero-move drifting"
+          style={{
+            opacity: streamState() === "live" ? "0" : "1",
+            transition: "opacity .4s",
+            "background-image": bgArt() ? `url("${bgArt()}")` : undefined,
+            "background-size": "cover",
+            "background-position": "center 38%",
+          }}
+        />
+        <video
+          ref={videoEl}
+          autoplay
+          playsinline
+          muted
+          style={{ opacity: streamState() === "live" ? "1" : "0", transition: "opacity .4s" }}
+        />
       </div>
 
       <div class="hud">
@@ -355,7 +500,15 @@ export function GameScreen(props: {
         <div class="spacer" />
         <div class="chip">
           <span class="led" />
-          {editing() ? "60 fps · 12 ms" : "60 fps · 12 ms · 20 Mbps"}
+          {editing()
+            ? "60 fps · 12 ms"
+            : streamState() === "live"
+              ? "live · 60 fps"
+              : streamState() === "connecting"
+                ? "connecting…"
+                : streamState() === "error"
+                  ? "stream gagal"
+                  : "60 fps · 12 ms · 20 Mbps"}
         </div>
         <Show when={!editing()}>
           <button class="tool" aria-label="Customize controller" onClick={enterEdit}>

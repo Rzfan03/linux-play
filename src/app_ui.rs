@@ -3374,14 +3374,6 @@ impl RootView {
                     .text_color(if selected { ink() } else { ink2() })
                     .hover(|s| s.bg(field()))
                     .cursor_pointer()
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        {
-                            let label_log = label.clone();
-                            cx.listener(move |_, _, _, _| {
-                            })
-                        },
-                    )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.dropdown_apply(key, value.clone(), cx);
                     }))

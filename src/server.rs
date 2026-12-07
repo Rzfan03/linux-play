@@ -487,6 +487,7 @@ fn router(state: ApiState) -> Router {
         .route("/api/stop-game", post(stop_game))
         .route("/art/{id}/{file}", get(serve_art))
         .route("/offer", post(offer))
+        .route("/", get(serve_index))
         .route("/{*path}", get(serve_client))
         .with_state(state)
         .layer(middleware::from_fn(cors_middleware))
@@ -742,6 +743,10 @@ fn content_type(path: &std::path::Path) -> &'static str {
         Some("webmanifest") => "application/manifest+json",
         _ => "application/octet-stream",
     }
+}
+
+async fn serve_index() -> impl axum::response::IntoResponse {
+    serve_client(Path(String::new())).await
 }
 
 async fn serve_client(Path(path): Path<String>) -> impl axum::response::IntoResponse {
