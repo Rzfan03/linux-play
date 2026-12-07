@@ -81,7 +81,7 @@ pub async fn handle_offer(
         serde_json::from_value(body).map_err(|e| err(format!("offer tidak valid: {e}")))?;
 
     let settings = HostSettings::load();
-    let fps = settings.fps.clamp(10, 60);
+    let fps = settings.fps.clamp(10, 120);
     let bitrate = (settings.bitrate_mbps * 1_000_000).clamp(1_000_000, 60_000_000);
     let preset = match settings.preset.as_str() {
         "ultrafast" | "veryfast" | "faster" | "medium" | "slow" => settings.preset.clone(),
@@ -221,6 +221,32 @@ enum InputCmd {
     Rel(f32, f32),
     Button(String, bool),
     Wheel(f64),
+    Pad(String, bool),
+    PadAxis(String, f32, f32),
+}
+
+/// Petakan tombol gamepad ke kode keyboard (uinput gamepad belum bisa:
+/// /dev/uinput root-only). Cukup untuk semua game PC.
+fn pad_to_key(btn: &str) -> Option<&'static str> {
+    Some(match btn {
+        "A" => "Space",
+        "B" => "Escape",
+        "X" => "Tab",
+        "Y" => "ShiftLeft",
+        "LB" => "KeyQ",
+        "RB" => "KeyE",
+        "LT" => "KeyR",
+        "RT" => "KeyF",
+        "L3" => "ControlLeft",
+        "R3" => "AltLeft",
+        "Start" => "Enter",
+        "Back" => "Escape",
+        "Up" => "ArrowUp",
+        "Down" => "ArrowDown",
+        "Left" => "ArrowLeft",
+        "Right" => "ArrowRight",
+        _ => return None,
+    })
 }
 
 fn forward_input(data: &[u8], tx: &mpsc::Sender<InputCmd>) {
@@ -246,6 +272,15 @@ fn forward_input(data: &[u8], tx: &mpsc::Sender<InputCmd>) {
             v["down"].as_bool().unwrap_or(false),
         ),
         "wheel" => InputCmd::Wheel(v["dy"].as_f64().unwrap_or(0.0)),
+        "pad" => InputCmd::Pad(
+            v["btn"].as_str().unwrap_or("").to_string(),
+            v["down"].as_bool().unwrap_or(false),
+        ),
+        "padaxis" => InputCmd::PadAxis(
+            v["id"].as_str().unwrap_or("").to_string(),
+            v["x"].as_f64().unwrap_or(0.0) as f32,
+            v["y"].as_f64().unwrap_or(0.0) as f32,
+        ),
         _ => return,
     };
     let _ = tx.send(cmd);
@@ -350,6 +385,9 @@ struct InputState {
     out_w: u32,
     out_h: u32,
     start: Instant,
+    caps_pointer: bool,
+    caps_keyboard: bool,
+    kb_keymap_applied: bool,
 }
 
 impl InputState {
@@ -357,20 +395,26 @@ impl InputState {
         self.start.elapsed().as_millis() as u32
     }
     fn try_create_devices(&mut self, qh: &QueueHandle<Self>) {
-        if self.pointer.is_none() {
+        // Device hanya dibuat setelah seat capabilities mengonfirmasi
+        // pointer/keyboard ada — membuat lebih awal bisa ditolak compositor
+        // dan merusak koneksi.
+        if self.pointer.is_none() && self.caps_pointer {
             if let (Some(mgr), Some(seat)) = (&self.pointer_mgr, &self.seat) {
                 self.pointer = Some(mgr.create_virtual_pointer(Some(seat), qh, ()));
             }
         }
-        if self.vkb.is_none() {
+        if self.vkb.is_none() && self.caps_keyboard {
             if let (Some(mgr), Some(seat)) = (&self.keyboard_mgr, &self.seat) {
                 let kb = mgr.create_virtual_keyboard(seat, qh, ());
-                if let Some((fmt, fd, size)) = &self.keymap {
-                    if let Ok(fd2) = fd.try_clone() {
-                        kb.keymap(*fmt, fd2.as_fd(), *size);
-                    }
-                }
                 self.vkb = Some(kb);
+            }
+        }
+        if !self.kb_keymap_applied {
+            if let (Some(kb), Some((fmt, fd, size))) = (&self.vkb, &self.keymap) {
+                if let Ok(fd2) = fd.try_clone() {
+                    kb.keymap(*fmt, fd2.as_fd(), *size);
+                    self.kb_keymap_applied = true;
+                }
             }
         }
     }
@@ -422,6 +466,8 @@ impl Dispatch<WlSeat, ()> for InputState {
                 Ok(c) => c,
                 Err(_) => return,
             };
+            state.caps_pointer = caps.contains(wl_seat::Capability::Pointer);
+            state.caps_keyboard = caps.contains(wl_seat::Capability::Keyboard);
             if caps.contains(wl_seat::Capability::Pointer) && state.pointer.is_none() {
                 if let Some(mgr) = &state.pointer_mgr {
                     state.pointer = Some(mgr.create_virtual_pointer(Some(seat), qh, ()));
@@ -430,6 +476,7 @@ impl Dispatch<WlSeat, ()> for InputState {
             if caps.contains(wl_seat::Capability::Keyboard) && state.keyboard.is_none() {
                 state.keyboard = Some(seat.get_keyboard(qh, ()));
             }
+            state.try_create_devices(qh);
         }
     }
 }
@@ -441,20 +488,27 @@ impl Dispatch<WlKeyboard, ()> for InputState {
         event: wl_keyboard::Event,
         _: &(),
         _: &Connection,
-        _qh: &QueueHandle<Self>,
+        qh: &QueueHandle<Self>,
     ) {
         if let wl_keyboard::Event::Keymap { format, fd, size } = event {
             let fmt: u32 = match format.into_result() {
                 Ok(f) => f.into(),
                 Err(_) => return,
             };
-            // fd di wayland-client sudah OwnedFd; jaga salinannya untuk vkb.
-            if let Some(vkb) = &state.vkb {
-                if let Ok(fd2) = fd.try_clone() {
-                    vkb.keymap(fmt, fd2.as_fd(), size);
+            let applied = if let Some(vkb) = &state.vkb {
+                match fd.try_clone() {
+                    Ok(fd2) => {
+                        vkb.keymap(fmt, fd2.as_fd(), size);
+                        true
+                    }
+                    Err(_) => false,
                 }
-            }
+            } else {
+                false
+            };
+            state.kb_keymap_applied = applied;
             state.keymap = Some((fmt, fd, size));
+            state.try_create_devices(qh);
         }
     }
 }
@@ -498,13 +552,19 @@ empty_dispatch!(ZwpVirtualKeyboardManagerV1);
 empty_dispatch!(ZwpVirtualKeyboardV1);
 
 fn input_loop(rx: mpsc::Receiver<InputCmd>) {
-    let conn = match Connection::connect_to_env() {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("[linux-play] input: Wayland tidak terhubung: {e}");
-            return;
+    loop {
+        match input_connect_run(&rx) {
+            Ok(()) => break,
+            Err(e) => {
+                eprintln!("[linux-play] input: {e} — menyambung ulang…");
+                std::thread::sleep(Duration::from_millis(800));
+            }
         }
-    };
+    }
+}
+
+fn input_connect_run(rx: &mpsc::Receiver<InputCmd>) -> Result<(), String> {
+    let conn = Connection::connect_to_env().map_err(|e| format!("Wayland tidak terhubung: {e}"))?;
     let mut queue = conn.new_event_queue::<InputState>();
     let qh = queue.handle();
     conn.display().get_registry(&qh, ());
@@ -519,20 +579,27 @@ fn input_loop(rx: mpsc::Receiver<InputCmd>) {
         out_w: 1920,
         out_h: 1080,
         start: Instant::now(),
+        caps_pointer: false,
+        caps_keyboard: false,
+        kb_keymap_applied: false,
     };
-    // Tunggu globals + capabilities sebentar (spin dispatch).
     let deadline = Instant::now() + Duration::from_secs(3);
     while Instant::now() < deadline && state.pointer.is_none() {
-        if queue.blocking_dispatch(&mut state).is_err() {
-            break;
-        }
+        queue
+            .blocking_dispatch(&mut state)
+            .map_err(|e| format!("dispatch awal: {e}"))?;
     }
-    state.try_create_devices(&queue.handle());
+    state.try_create_devices(&qh);
     eprintln!(
         "[linux-play] input devices: pointer={} keyboard={}",
         state.pointer.is_some(),
         state.vkb.is_some()
     );
+
+    // Arah stick yang sedang tertekan (untuk mode keyboard fallback):
+    // [kiri, kanan, atas, bawah] per id stick.
+    let mut stick_dirs: std::collections::HashMap<String, [bool; 4]> =
+        std::collections::HashMap::new();
 
     while let Ok(cmd) = rx.recv() {
         let t = state.time_ms();
@@ -597,10 +664,55 @@ fn input_loop(rx: mpsc::Receiver<InputCmd>) {
                     }
                 }
             }
+            InputCmd::Pad(btn, down) => {
+                if let (Some(kb), Some(name)) = (&state.vkb, pad_to_key(&btn)) {
+                    if let Some(ev) = evdev_code(name) {
+                        kb.key(
+                            t,
+                            ev,
+                            if down {
+                                wl_keyboard::KeyState::Pressed.into()
+                            } else {
+                                wl_keyboard::KeyState::Released.into()
+                            },
+                        );
+                    }
+                }
+            }
+            InputCmd::PadAxis(id, x, y) => {
+                if let Some(kb) = &state.vkb {
+                    let codes: [&str; 4] = if id == "stickR" {
+                        ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]
+                    } else {
+                        ["KeyA", "KeyD", "KeyW", "KeyS"]
+                    };
+                    let desired = [x < -0.7, x > 0.7, y < -0.7, y > 0.7];
+                    let prev = stick_dirs.entry(id).or_insert([false; 4]);
+                    for i in 0..4 {
+                        if desired[i] != prev[i] {
+                            if let Some(ev) = evdev_code(codes[i]) {
+                                kb.key(
+                                    t,
+                                    ev,
+                                    if desired[i] {
+                                        wl_keyboard::KeyState::Pressed.into()
+                                    } else {
+                                        wl_keyboard::KeyState::Released.into()
+                                    },
+                                );
+                            }
+                            prev[i] = desired[i];
+                        }
+                    }
+                }
+            }
         }
-        let _ = conn.flush();
-        let _ = queue.dispatch_pending(&mut state);
+        conn.flush().map_err(|e| format!("flush: {e}"))?;
+        queue
+            .dispatch_pending(&mut state)
+            .map_err(|e| format!("dispatch: {e}"))?;
     }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------

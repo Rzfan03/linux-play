@@ -121,7 +121,7 @@ export function portraitArt(session: Session, g: GameDto): string | null {
 
 const K_HOST = "linuxplay.host";
 const K_CODE = "linuxplay.code";
-const K_LAYOUT = "linuxplay.layout.v1";
+const K_LAYOUT = "linuxplay.layout.v2";
 
 export function loadSession(): Session {
   try {

@@ -45,7 +45,7 @@ img{display:block}
 .hero-move{position:absolute;inset:-24px;transform:scale(1.07);will-change:transform}
 .hero-move img{width:100%;height:100%;object-fit:cover;display:block}
 @keyframes drift{from{transform:scale(1.07) translate(-6px,-3px)}to{transform:scale(1.12) translate(6px,3px)}}
-.hero-move.drifting{animation:drift 24s ease-in-out infinite alternate}
+.hero-move.drifting{animation:none}
 
 /* ============================== CONNECT ================================== */
 .connect-bg{position:absolute;inset:0;z-index:0;overflow:hidden}
@@ -123,7 +123,7 @@ img{display:block}
 
 /* pairing sheet ----------------------------------------------------------- */
 .modal{position:absolute;inset:0;z-index:60;background:rgba(3,3,5,.55);
-  backdrop-filter:blur(7px);display:flex;align-items:center;justify-content:center;padding:24px}
+  display:flex;align-items:center;justify-content:center;padding:24px}
 .sheet{width:100%;max-width:380px;background:#17171b;border:1px solid var(--hair2);border-radius:24px;padding:24px 22px;
   box-shadow:0 30px 80px rgba(0,0,0,.6);animation:sheet .55s var(--ease) both}
 @keyframes sheet{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
@@ -214,8 +214,7 @@ img{display:block}
   font-family:"Noto Sans Mono",monospace;font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .detail .meta i{width:3px;height:3px;border-radius:50%;background:var(--dim)}
 .rows{margin-top:18px;border-radius:16px;background:rgba(20,20,24,.78);border:1px solid var(--hair);
-  overflow:hidden;backdrop-filter:blur(10px)}
-.r{display:flex;align-items:center;gap:10px;min-height:48px;padding:8px 14px;border-top:1px solid var(--hair);
+  overflow:hidden;align-items:center;gap:10px;min-height:48px;padding:8px 14px;border-top:1px solid var(--hair);
   font-size:12.5px;color:var(--ink-2);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;
   transition:background-color .16s var(--ease)}
 .r:first-child{border-top:0}
@@ -230,7 +229,7 @@ button.r:hover{background:rgba(255,255,255,.04)}
 
 /* bottom nav -------------------------------------------------------------- */
 .nav{position:absolute;left:0;right:0;bottom:0;min-height:64px;border-top:1px solid var(--hair);
-  background:rgba(9,9,11,.92);backdrop-filter:blur(14px);
+  background:rgba(9,9,11,.92);
   display:flex;align-items:center;justify-content:space-around;z-index:12;
   padding-bottom:env(safe-area-inset-bottom,0px)}
 .nav a,.nav button{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:9.5px;color:var(--dim);
@@ -279,15 +278,14 @@ button.r:hover{background:rgba(255,255,255,.04)}
 .ctl [data-ctl]{user-select:none;-webkit-user-select:none}
 .cbtn{position:absolute;display:grid;place-items:center;border-radius:50%;
   background:rgba(7,7,9,.42);border:1.5px solid rgba(255,255,255,.5);color:#fff;
-  font-size:12px;font-weight:700;backdrop-filter:blur(5px);
+  font-size:12px;font-weight:700;
   box-shadow:0 4px 12px rgba(0,0,0,.3);
   transition:transform .12s var(--ease),background-color .12s var(--ease),border-color .12s var(--ease)}
 .cbtn:hover{background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.7)}
 .cbtn.pressed{transform:scale(.9);background:rgba(255,255,255,.24);border-color:#fff}
 .dpad{position:absolute;width:126px;height:126px}
 .dpad .bar{position:absolute;background:rgba(7,7,9,.42);border:1.5px solid rgba(255,255,255,.48);
-  border-radius:10px;backdrop-filter:blur(5px)}
-.dpad .v{left:44px;top:0;width:38px;height:126px}
+  border-radius:10px;top:0;width:38px;height:126px}
 .dpad .h{top:44px;left:0;width:126px;height:38px}
 .dpad .mid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:50%;
   background:rgba(7,7,9,.58);border:1.5px solid rgba(255,255,255,.42)}
@@ -307,14 +305,14 @@ button.r:hover{background:rgba(255,255,255,.04)}
 .extra-btn{position:absolute;width:46px;height:46px}
 
 .stick{position:absolute;width:82px;height:82px;border-radius:50%;background:rgba(7,7,9,.38);
-  border:1.5px solid rgba(255,255,255,.42);display:grid;place-items:center;backdrop-filter:blur(5px);
+  border:1.5px solid rgba(255,255,255,.42);display:grid;place-items:center;
   transition:transform .12s var(--ease),background-color .12s var(--ease);touch-action:none}
 .stick::after{content:"";width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.12);
   border:1.5px solid rgba(255,255,255,.48)}
 .stick.pressed{transform:scale(.96);background:rgba(255,255,255,.08)}
 .shoulder{position:absolute;width:46px;height:28px;border-radius:8px;display:grid;place-items:center;
   background:rgba(7,7,9,.44);border:1.5px solid rgba(255,255,255,.42);font-size:10px;font-weight:700;
-  color:#fff;letter-spacing:.03em;backdrop-filter:blur(5px);
+  color:#fff;letter-spacing:.03em;
   transition:transform .12s var(--ease),background-color .12s var(--ease)}
 .shoulder:active{transform:scale(.94);background:rgba(255,255,255,.18)}
 .mini{position:absolute;width:30px;height:30px;border-radius:50%;background:rgba(7,7,9,.42);
@@ -326,12 +324,22 @@ button.r:hover{background:rgba(255,255,255,.04)}
   font-size:8.5px;font-weight:700;letter-spacing:.06em;color:rgba(255,255,255,.75);
   font-family:"Noto Sans Mono",monospace;pointer-events:none}
 
+.face-btn{width:46px;height:46px;font-size:13px}
+.mode-seg{display:flex;background:rgba(20,20,24,.85);border:1px solid var(--hair);border-radius:9px;padding:3px;gap:2px;flex:none}
+.mode-seg button{height:26px;padding:0 12px;border-radius:6px;border:0;background:transparent;color:var(--muted);font-size:11px;font-weight:700}
+.mode-seg button.on{background:var(--ink);color:#0a0a0c}
+.bindlist{margin-top:8px;max-height:178px;overflow-y:auto;border:1px solid var(--hair);border-radius:10px;background:var(--surface2);padding:4px}
+.bindopt{display:flex;align-items:center;gap:8px;width:100%;height:32px;padding:0 10px;border:0;border-radius:7px;background:transparent;color:var(--ink-2);font-size:12px;font-weight:600;text-align:left}
+.bindopt span{margin-left:auto;font-family:"Noto Sans Mono",monospace;font-size:10px;color:var(--dim)}
+.bindopt.on{background:rgba(255,255,255,.10);color:var(--ink)}
+.bindopt:active{background:rgba(255,255,255,.16)}
+
 /* editor ------------------------------------------------------------------ */
 .handle{position:absolute;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid #0a0a0c;z-index:9;pointer-events:none}
 .selring{position:absolute;border:1.5px dashed rgba(255,255,255,.9);border-radius:12px;z-index:8;pointer-events:none}
 .panel{position:absolute;right:12px;top:52px;bottom:12px;width:min(244px,44vw);z-index:10;
   background:rgba(19,19,23,.95);border:1px solid var(--hair2);border-radius:18px;padding:16px;
-  display:flex;flex-direction:column;backdrop-filter:blur(16px);overflow-y:auto;
+  display:flex;flex-direction:column;overflow-y:auto;
   box-shadow:0 20px 50px rgba(0,0,0,.5);animation:sheet .4s var(--ease) both}
 .panel h4{font-size:14px;font-weight:700}
 .panel .pnote{font-size:10.5px;color:var(--dim);margin-top:4px}

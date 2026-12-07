@@ -14,12 +14,14 @@ import { playSfx } from "../sfx";
 const DW = 844;
 const DH = 390;
 
-type Kind = "shoulder" | "dpad" | "stick" | "abxy" | "mini" | "extra";
+type Kind = "shoulder" | "dpad" | "stick" | "face" | "mini" | "extra";
+type Mode = "gamepad" | "pc";
 
 interface CtlItem {
   id: string;
   kind: Kind;
   label: string;
+  bind: string;
   x: number;
   y: number;
   scale: number;
@@ -32,63 +34,215 @@ const SIZE: Record<Kind, [number, number]> = {
   shoulder: [46, 28],
   dpad: [126, 126],
   stick: [82, 82],
-  abxy: [150, 150],
+  face: [46, 46],
   mini: [30, 30],
   extra: [46, 46],
 };
 
-const BINDS: Record<string, string> = {
-  A: "Space",
-  B: "Esc",
-  X: "Tab",
-  Y: "Shift",
-  LT: "Q",
-  LB: "E",
-  RT: "R",
-  RB: "F",
-  L3: "L-Ctrl",
-  R3: "R-Ctrl",
-};
+function bindShort(bind: string): string {
+  if (bind.startsWith("pad:")) return bind.slice(4);
+  if (bind.startsWith("mouse:"))
+    return bind.slice(6) === "left" ? "LMB" : bind.slice(6) === "right" ? "RMB" : "MMB";
+  if (bind.startsWith("wheel:")) return bind.slice(6) === "up" ? "WhU" : "WhD";
+  if (bind.startsWith("key:")) {
+    const c = bind.slice(4);
+    if (c.startsWith("Key") && c.length === 4) return c.slice(3);
+    if (c.startsWith("Digit")) return c.slice(5);
+    return c
+      .replace("ShiftLeft", "Shift")
+      .replace("ShiftRight", "Shift")
+      .replace("ControlLeft", "Ctrl")
+      .replace("ControlRight", "Ctrl")
+      .replace("AltLeft", "Alt")
+      .replace("AltRight", "Alt")
+      .replace("ArrowUp", "Up")
+      .replace("ArrowDown", "Down")
+      .replace("ArrowLeft", "Left")
+      .replace("ArrowRight", "Right");
+  }
+  return "?";
+}
 
-function defaultLayout(): CtlItem[] {
-  const mk = (
-    id: string,
-    kind: Kind,
-    label: string,
-    x: number,
-    y: number,
-  ): CtlItem => ({ id, kind, label, x, y, scale: 1, opacity: 1, kx: 0, ky: 0 });
+function defaultBind(id: string, label: string): string {
+  switch (id) {
+    case "lt": return "pad:LT";
+    case "lb": return "pad:LB";
+    case "rt": return "pad:RT";
+    case "rb": return "pad:RB";
+    case "stickL": return "pad:L3";
+    case "stickR": return "pad:R3";
+    case "menu": return "pad:Start";
+    case "home": return "pad:Back";
+    case "faceA": return "pad:A";
+    case "faceB": return "pad:B";
+    case "faceX": return "pad:X";
+    case "faceY": return "pad:Y";
+    default:
+      return /^[A-Z]$/.test(label) ? `key:Key${label}` : "none";
+  }
+}
+
+function mkItem(
+  id: string,
+  kind: Kind,
+  label: string,
+  x: number,
+  y: number,
+  bind?: string,
+): CtlItem {
+  return {
+    id,
+    kind,
+    label,
+    bind: bind ?? defaultBind(id, label),
+    x,
+    y,
+    scale: 1,
+    opacity: 1,
+    kx: 0,
+    ky: 0,
+  };
+}
+
+/** Layout gamepad standar: ABXY adalah 4 tombol terpisah, masing-masing
+ *  bisa dipindah dan di-rebind sendiri-sendiri. */
+function defaultGamepadLayout(): CtlItem[] {
+  const ox = DW - 28 - 150;
+  const oy = 132;
   return [
-    mk("lt", "shoulder", "LT", 28, 52),
-    mk("lb", "shoulder", "LB", 90, 52),
-    mk("rt", "shoulder", "RT", DW - 28 - 46, 52),
-    mk("rb", "shoulder", "RB", DW - 90 - 46, 52),
-    mk("dpad", "dpad", "D-Pad", 28, 150),
-    mk("stickL", "stick", "L3", 172, 254),
-    mk("stickR", "stick", "R3", DW - 190 - 82, 254),
-    mk("abxy", "abxy", "A", DW - 28 - 150, 132),
-    mk("menu", "mini", "Menu", 372, DH - 14 - 30),
-    mk("home", "mini", "Home", 412, DH - 14 - 30),
+    mkItem("lt", "shoulder", "LT", 28, 52),
+    mkItem("lb", "shoulder", "LB", 90, 52),
+    mkItem("rt", "shoulder", "RT", DW - 28 - 46, 52),
+    mkItem("rb", "shoulder", "RB", DW - 90 - 46, 52),
+    mkItem("dpad", "dpad", "D-Pad", 28, 150, "pad:Up"),
+    mkItem("stickL", "stick", "L3", 172, 254),
+    mkItem("stickR", "stick", "R3", DW - 190 - 82, 254),
+    mkItem("faceY", "face", "Y", ox + 52, oy),
+    mkItem("faceX", "face", "X", ox, oy + 52),
+    mkItem("faceB", "face", "B", ox + 104, oy + 52),
+    mkItem("faceA", "face", "A", ox + 52, oy + 104),
+    mkItem("menu", "mini", "Menu", 372, DH - 14 - 30),
+    mkItem("home", "mini", "Home", 412, DH - 14 - 30),
   ];
 }
 
-interface SavedLayout {
-  items: CtlItem[];
-  showLabels: boolean;
+/** Layout PC: WASD + mouse + tombol keyboard yang umum dipakai game PC. */
+function defaultPcLayout(): CtlItem[] {
+  return [
+    mkItem("wKey", "face", "W", 150, 140, "key:KeyW"),
+    mkItem("aKey", "face", "A", 98, 192, "key:KeyA"),
+    mkItem("sKey", "face", "S", 150, 244, "key:KeyS"),
+    mkItem("dKey", "face", "D", 202, 192, "key:KeyD"),
+    mkItem("mmb", "face", "MMB", 640, 150, "mouse:middle"),
+    mkItem("lmb", "face", "LMB", 588, 202, "mouse:left"),
+    mkItem("rmb", "face", "RMB", 692, 202, "mouse:right"),
+    mkItem("escKey", "face", "Esc", 44, 316, "key:Escape"),
+    mkItem("tabKey", "face", "Tab", 100, 316, "key:Tab"),
+    mkItem("shiftKey", "face", "Shift", 160, 316, "key:ShiftLeft"),
+    mkItem("spaceKey", "face", "Space", 230, 316, "key:Space"),
+    mkItem("ctrlKey", "face", "Ctrl", 292, 316, "key:ControlLeft"),
+    mkItem("altKey", "face", "Alt", 350, 316, "key:AltLeft"),
+    mkItem("enterKey", "face", "Enter", 640, 316, "key:Enter"),
+    mkItem("upKey", "face", "Up", 540, 316, "key:ArrowUp"),
+    mkItem("downKey", "face", "Down", 440, 316, "key:ArrowDown"),
+    mkItem("menu", "mini", "Menu", 372, DH - 14 - 30, "key:Escape"),
+    mkItem("home", "mini", "Home", 412, DH - 14 - 30, "key:Enter"),
+  ];
 }
 
-function initialLayout(): SavedLayout {
-  const saved = loadLayout<SavedLayout | null>(null);
-  if (saved && Array.isArray(saved.items) && saved.items.length > 0) {
-    const byId = new Map(saved.items.map((i) => [i.id, i]));
-    const items = defaultLayout().map((d) => ({ ...d, ...(byId.get(d.id) ?? {}) }));
-    for (const it of saved.items) {
-      if (it.kind === "extra" && !items.some((d) => d.id === it.id)) items.push(it);
-    }
-    return { items, showLabels: saved.showLabels ?? true };
-  }
-  return { items: defaultLayout(), showLabels: true };
+interface SavedLayoutV2 {
+  mode: Mode;
+  showLabels: boolean;
+  gamepad: CtlItem[];
+  pc: CtlItem[];
 }
+
+function normalizeItems(items: CtlItem[], defaults: CtlItem[]): CtlItem[] {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const merged = defaults.map((d) => {
+    const saved = byId.get(d.id);
+    return saved ? { ...d, ...saved, bind: saved.bind ?? d.bind } : d;
+  });
+  for (const it of items) {
+    if (
+      (it.kind === "extra" || it.kind === "face") &&
+      !merged.some((d) => d.id === it.id)
+    ) {
+      merged.push({ ...it, bind: it.bind ?? "none" });
+    }
+  }
+  return merged;
+}
+
+function migrateV1(): SavedLayoutV2 {
+  try {
+    const raw = localStorage.getItem("linuxplay.layout.v1");
+    if (raw) {
+      const v1 = JSON.parse(raw) as { items: CtlItem[]; showLabels?: boolean };
+      const old = v1.items ?? [];
+      const abxy = old.find((i) => i.id === "abxy");
+      const converted: CtlItem[] = [];
+      for (const it of old) {
+        if (it.id === "abxy") {
+          converted.push(
+            mkItem("faceY", "face", "Y", it.x + 52, it.y),
+            mkItem("faceX", "face", "X", it.x, it.y + 52),
+            mkItem("faceB", "face", "B", it.x + 104, it.y + 52),
+            mkItem("faceA", "face", "A", it.x + 52, it.y + 104),
+          );
+        } else {
+          converted.push(it);
+        }
+      }
+      void abxy;
+      return {
+        mode: "gamepad",
+        showLabels: v1.showLabels ?? true,
+        gamepad: normalizeItems(converted, defaultGamepadLayout()),
+        pc: defaultPcLayout(),
+      };
+    }
+  } catch {
+    /* abaikan */
+  }
+  return {
+    mode: "gamepad",
+    showLabels: true,
+    gamepad: defaultGamepadLayout(),
+    pc: defaultPcLayout(),
+  };
+}
+
+function initialLayout(): SavedLayoutV2 {
+  const saved = loadLayout<SavedLayoutV2 | null>(null);
+  if (saved && Array.isArray(saved.gamepad) && Array.isArray(saved.pc)) {
+    return {
+      mode: saved.mode === "pc" ? "pc" : "gamepad",
+      showLabels: saved.showLabels ?? true,
+      gamepad: normalizeItems(saved.gamepad, defaultGamepadLayout()),
+      pc: normalizeItems(saved.pc, defaultPcLayout()),
+    };
+  }
+  return migrateV1();
+}
+
+const PAD_BINDS = [
+  "pad:A", "pad:B", "pad:X", "pad:Y",
+  "pad:LB", "pad:RB", "pad:LT", "pad:RT",
+  "pad:L3", "pad:R3", "pad:Start", "pad:Back",
+  "pad:Up", "pad:Down", "pad:Left", "pad:Right",
+];
+
+const PC_BINDS = [
+  "key:Space", "key:Enter", "key:Escape", "key:Tab", "key:Backspace",
+  "key:ShiftLeft", "key:ShiftRight", "key:ControlLeft", "key:ControlRight",
+  "key:AltLeft", "key:AltRight",
+  "key:ArrowUp", "key:ArrowDown", "key:ArrowLeft", "key:ArrowRight",
+  ...Array.from({ length: 26 }, (_, i) => `key:Key${String.fromCharCode(65 + i)}`),
+  ...Array.from({ length: 10 }, (_, i) => `key:Digit${(i + 1) % 10}`),
+  ...Array.from({ length: 12 }, (_, i) => `key:F${i + 1}`),
+  "mouse:left", "mouse:right", "mouse:middle", "wheel:up", "wheel:down",
+];
 
 function Slider(props: {
   label: string;
@@ -133,10 +287,18 @@ export function GameScreen(props: {
   onToast: (msg: string) => void;
 }) {
   const init = initialLayout();
-  const [items, setItems] = createStore<CtlItem[]>(init.items);
+  const layouts: Record<Mode, CtlItem[]> = {
+    gamepad: init.gamepad.map((i) => ({ ...i, kx: 0, ky: 0 })),
+    pc: init.pc.map((i) => ({ ...i, kx: 0, ky: 0 })),
+  };
+  const [mode, setModeSignal] = createSignal<Mode>(init.mode);
+  const [bindPicker, setBindPicker] = createSignal(false);
+  const [items, setItems] = createStore<CtlItem[]>(layouts[init.mode]);
   const [showLabels, setShowLabels] = createSignal(init.showLabels);
   const [editing, setEditing] = createSignal(!!props.editing);
-  const [selId, setSelId] = createSignal<string>("abxy");
+  const [selId, setSelId] = createSignal<string>(
+    layouts[init.mode][0]?.id ?? "faceA",
+  );
   const [pressedId, setPressedId] = createSignal<string | null>(null);
   const [stageScale, setStageScale] = createSignal(1);
   const [streamState, setStreamState] = createSignal<
@@ -148,7 +310,47 @@ export function GameScreen(props: {
   let touchActive = false;
   let stageEl: HTMLDivElement | undefined;
   let videoEl: HTMLVideoElement | undefined;
-  let savedSnapshot = JSON.stringify({ items: init.items, showLabels: init.showLabels });
+  let savedSnapshot = JSON.stringify({
+    mode: init.mode,
+    showLabels: init.showLabels,
+    gamepad: layouts.gamepad,
+    pc: layouts.pc,
+  });
+
+  function persistLayout() {
+    layouts[mode()] = items.map((i) => ({ ...i, kx: 0, ky: 0 }));
+    const payload: SavedLayoutV2 = {
+      mode: mode(),
+      showLabels: showLabels(),
+      gamepad: layouts.gamepad,
+      pc: layouts.pc,
+    };
+    saveLayout(payload);
+    savedSnapshot = JSON.stringify(payload);
+  }
+
+  function setMode(m: Mode) {
+    if (m === mode()) return;
+    layouts[mode()] = items.map((i) => ({ ...i, kx: 0, ky: 0 }));
+    setModeSignal(m);
+    setItems(() => layouts[m].map((i) => ({ ...i, kx: 0, ky: 0 })));
+    setSelId(layouts[m][0]?.id ?? selId());
+    setBindPicker(false);
+    persistLayout();
+    playSfx("select", 0.45);
+  }
+
+  function sendBind(bind: string, down: boolean) {
+    if (bind.startsWith("pad:")) {
+      sendInput({ t: "pad", btn: bind.slice(4), down });
+    } else if (bind.startsWith("key:")) {
+      sendInput({ t: "key", code: bind.slice(4), down });
+    } else if (bind.startsWith("mouse:")) {
+      sendInput({ t: "click", btn: bind.slice(6), down });
+    } else if (bind.startsWith("wheel:")) {
+      if (down) sendInput({ t: "wheel", dy: bind === "wheel:up" ? -1 : 1 });
+    }
+  }
 
   const selected = () => items.find((i) => i.id === selId()) ?? items[0];
 
@@ -186,37 +388,6 @@ export function GameScreen(props: {
     }
   }
 
-  function keyCodeFor(id: string, label: string): string | null {
-    if (id.startsWith("abxy")) {
-      const l = id.slice(-1);
-      return l === "A"
-        ? "Space"
-        : l === "B"
-          ? "Escape"
-          : l === "X"
-            ? "Tab"
-            : l === "Y"
-              ? "ShiftLeft"
-              : null;
-    }
-    switch (id) {
-      case "lt":
-        return "KeyQ";
-      case "lb":
-        return "KeyE";
-      case "rt":
-        return "KeyR";
-      case "rb":
-        return "KeyF";
-      case "menu":
-        return "Escape";
-      case "home":
-        return "MetaLeft";
-      default:
-        return /^[A-Z]$/.test(label) ? `Key${label}` : null;
-    }
-  }
-
   async function tryStream() {
     if (!props.game) return;
     setStreamState("connecting");
@@ -226,6 +397,11 @@ export function GameScreen(props: {
       pc.addTransceiver("video", { direction: "recvonly" });
       dcRef = pc.createDataChannel("input");
       pc.ontrack = (ev) => {
+        try {
+          (ev.receiver as unknown as { playoutDelayHint?: number }).playoutDelayHint = 0;
+        } catch {
+          /* tidak didukung browser ini */
+        }
         if (videoEl && ev.streams[0]) videoEl.srcObject = ev.streams[0];
       };
       pc.onconnectionstatechange = () => {
@@ -260,11 +436,10 @@ export function GameScreen(props: {
     const release = () => {
       setPressedId(null);
       if (dpadCode) {
-        sendInput({ t: "key", code: dpadCode, down: false });
+        sendBind(`pad:${dpadCode}`, false);
         dpadCode = null;
       }
-      const code = item ? keyCodeFor(id, item.label) : keyCodeFor(id, "");
-      if (code) sendInput({ t: "key", code, down: false });
+      if (item) sendBind(item.bind ?? "none", false);
     };
     return {
       onPointerDown: (e: PointerEvent) => {
@@ -273,6 +448,7 @@ export function GameScreen(props: {
           return;
         }
         e.preventDefault();
+        e.stopPropagation();
         setPressedId(id);
         try {
           navigator.vibrate?.(6);
@@ -286,15 +462,14 @@ export function GameScreen(props: {
           dpadCode =
             Math.abs(dx) > Math.abs(dy)
               ? dx > 0
-                ? "ArrowRight"
-                : "ArrowLeft"
+                ? "Right"
+                : "Left"
               : dy > 0
-                ? "ArrowDown"
-                : "ArrowUp";
-          sendInput({ t: "key", code: dpadCode, down: true });
-        } else {
-          const code = item ? keyCodeFor(id, item.label) : keyCodeFor(id, "");
-          if (code) sendInput({ t: "key", code, down: true });
+                ? "Down"
+                : "Up";
+          sendBind(`pad:${dpadCode}`, true);
+        } else if (item) {
+          sendBind(item.bind ?? "none", true);
         }
       },
       onPointerUp: release,
@@ -336,6 +511,7 @@ export function GameScreen(props: {
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
     setPressedId(item.id);
+    sendBind(item.bind ?? "none", true);
     let lastKx = 0;
     let lastKy = 0;
     const move = (ev: PointerEvent) => {
@@ -350,13 +526,20 @@ export function GameScreen(props: {
         dy = (dy / len) * max;
       }
       patchItem(item.id, { kx: dx, ky: dy });
-      sendInput({ t: "rel", dx: (dx - lastKx) * 1.5, dy: (dy - lastKy) * 1.5 });
+      if (mode() === "gamepad") {
+        sendInput({ t: "padaxis", id: item.id, x: dx / 22, y: dy / 22 });
+      } else {
+        sendInput({ t: "rel", dx: (dx - lastKx) * 1.5, dy: (dy - lastKy) * 1.5 });
+      }
       lastKx = dx;
       lastKy = dy;
     };
     const up = () => {
       patchItem(item.id, { kx: 0, ky: 0 });
       setPressedId(null);
+      sendBind(item.bind ?? "none", false);
+      if (mode() === "gamepad")
+        sendInput({ t: "padaxis", id: item.id, x: 0, y: 0 });
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", up);
@@ -373,40 +556,64 @@ export function GameScreen(props: {
 
   function exitEdit(save: boolean) {
     if (save) {
-      const clean = items.map((i) => ({ ...i, kx: 0, ky: 0 }));
-      const payload: SavedLayout = { items: clean, showLabels: showLabels() };
-      saveLayout(payload);
-      savedSnapshot = JSON.stringify(payload);
+      persistLayout();
+      const clean = layouts[mode()].map((i) => ({ ...i, kx: 0, ky: 0 }));
       setItems(() => clean);
       playSfx("notify", 0.55);
       props.onToast("Layout controller disimpan");
     } else {
-      const prev = JSON.parse(savedSnapshot) as SavedLayout;
-      setItems(() => prev.items);
+      const prev = JSON.parse(savedSnapshot) as SavedLayoutV2;
+      layouts.gamepad = prev.gamepad;
+      layouts.pc = prev.pc;
+      setModeSignal(prev.mode);
+      setItems(() => layouts[prev.mode].map((i) => ({ ...i, kx: 0, ky: 0 })));
       setShowLabels(prev.showLabels);
       playSfx("back", 0.4);
     }
     setEditing(false);
+    setBindPicker(false);
   }
 
   function addComponent() {
-    const letters = ["M", "N", "P", "G", "K", "V"];
-    const used = new Set(items.map((i) => i.label));
-    const label = letters.find((l) => !used.has(l)) ?? "X2";
-    const id = `extra-${Date.now()}`;
+    const id = `added-${Date.now()}`;
+    const kind: Kind = mode() === "gamepad" ? "face" : "extra";
     setItems((s) => {
-      s.push({ id, kind: "extra", label, x: DW / 2 - 23, y: DH / 2 - 23, scale: 1, opacity: 1, kx: 0, ky: 0 });
+      s.push({
+        id,
+        kind,
+        label: "?",
+        bind: "none",
+        x: DW / 2 - 23,
+        y: DH / 2 - 23,
+        scale: 1,
+        opacity: 1,
+        kx: 0,
+        ky: 0,
+      });
     });
     setSelId(id);
+    setBindPicker(true);
     playSfx("notify", 0.5);
   }
 
   function removeSelected() {
     const it = selected();
-    if (it.kind !== "extra") return;
+    if (it.kind !== "face" && it.kind !== "extra") return;
     setItems((s) => s.filter((i) => i.id !== it.id));
-    setSelId("abxy");
+    setSelId(items[0]?.id ?? selId());
+    setBindPicker(false);
     playSfx("back", 0.45);
+  }
+
+  function resetLayout() {
+    const fresh = mode() === "gamepad" ? defaultGamepadLayout() : defaultPcLayout();
+    layouts[mode()] = fresh;
+    setItems(() => fresh.map((i) => ({ ...i, kx: 0, ky: 0 })));
+    setSelId(fresh[0]?.id ?? selId());
+    setBindPicker(false);
+    persistLayout();
+    playSfx("notify", 0.5);
+    props.onToast("Layout direset ke default");
   }
 
   const bgArt = useArtBlob(props.session, () =>
@@ -511,6 +718,17 @@ export function GameScreen(props: {
                   : "60 fps · 12 ms · 20 Mbps"}
         </div>
         <Show when={!editing()}>
+          <div class="mode-seg">
+            <button
+              class={mode() === "gamepad" ? "on" : ""}
+              onClick={() => setMode("gamepad")}
+            >
+              Pad
+            </button>
+            <button class={mode() === "pc" ? "on" : ""} onClick={() => setMode("pc")}>
+              PC
+            </button>
+          </div>
           <button class="tool" aria-label="Customize controller" onClick={enterEdit}>
             <Icon name="sliders-horizontal" />
           </button>
@@ -609,24 +827,17 @@ export function GameScreen(props: {
                   </div>
                 </Show>
 
-                <Show when={it.kind === "abxy"}>
+                <Show when={it.kind === "face"}>
                   <div
                     data-ctl={it.id}
-                    class="abxy"
+                    class={`cbtn face-btn ${pressedId() === it.id ? "pressed" : ""} ${sel() ? "sel" : ""}`}
                     style={itemStyle(it)}
-                    onPointerDown={(e) => (editing() ? startDrag(e, it) : undefined)}
+                    {...press(it.id, it)}
                   >
-                    <For each={["Y", "X", "B", "A"]}>
-                      {(b) => (
-                        <div
-                          class={`cbtn ${b.toLowerCase()} ${pressedId() === it.id + b ? "pressed" : ""} ${sel() && b === "A" ? "sel" : ""}`}
-                          style={{ "pointer-events": editing() ? "none" : "auto" }}
-                          {...press(it.id + b)}
-                        >
-                          {b}
-                        </div>
-                      )}
-                    </For>
+                    {it.label}
+                    <Show when={label()}>
+                      {(l) => <span class="ctl-label">{l()}</span>}
+                    </Show>
                   </div>
                 </Show>
 
@@ -662,6 +873,17 @@ export function GameScreen(props: {
         <div class="panel">
           <h4>Controller layout</h4>
           <div class="pnote">Drag to move · pinch to resize</div>
+          <div class="mode-seg" style={{ "margin-top": "12px" }}>
+            <button
+              class={mode() === "gamepad" ? "on" : ""}
+              onClick={() => setMode("gamepad")}
+            >
+              Gamepad
+            </button>
+            <button class={mode() === "pc" ? "on" : ""} onClick={() => setMode("pc")}>
+              PC
+            </button>
+          </div>
 
           <Slider
             label="Size"
@@ -685,21 +907,68 @@ export function GameScreen(props: {
             />
           </div>
 
-          <div class="bind">
+          <div
+            class="bind"
+            style={{ cursor: "pointer" }}
+            role="button"
+            aria-label="Pilih bind"
+            onClick={() => {
+              setBindPicker(!bindPicker());
+              playSfx("select", 0.4);
+            }}
+          >
             {selected().label}
             <span>bind</span>
-            {BINDS[selected().label] ?? "—"}
+            {(selected().bind ?? "none") === "none"
+              ? "— pilih —"
+              : bindShort(selected().bind ?? "none")}
+            <Icon name="chevron-down" />
           </div>
+          <Show when={bindPicker()}>
+            <div class="bindlist">
+              {(mode() === "gamepad" ? PAD_BINDS : PC_BINDS).map((b) => (
+                <button
+                  class={`bindopt ${selected().bind === b ? "on" : ""}`}
+                  onClick={() => {
+                    const patch: Partial<CtlItem> = { bind: b };
+                    if (selected().kind === "extra" || selected().kind === "face") {
+                      patch.label = bindShort(b);
+                    }
+                    patchItem(selected().id, patch);
+                    setBindPicker(false);
+                    playSfx("select", 0.45);
+                  }}
+                >
+                  {b === "none" ? "—" : bindShort(b)}
+                  <span>{b}</span>
+                </button>
+              ))}
+              <button
+                class={`bindopt ${(selected().bind ?? "none") === "none" ? "on" : ""}`}
+                onClick={() => {
+                  patchItem(selected().id, { bind: "none" });
+                  setBindPicker(false);
+                  playSfx("back", 0.4);
+                }}
+              >
+                ?
+                <span>none</span>
+              </button>
+            </div>
+          </Show>
 
           <div class="sp" />
           <button class="add" onClick={addComponent}>
             Add component
           </button>
-          <Show when={selected().kind === "extra"}>
+          <Show when={selected().kind === "extra" || selected().kind === "face"}>
             <button class="remove" onClick={removeSelected}>
               Remove component
             </button>
           </Show>
+          <button class="add" onClick={resetLayout}>
+            Reset layout
+          </button>
           <button class="save" onClick={() => exitEdit(true)}>
             Save layout
           </button>
