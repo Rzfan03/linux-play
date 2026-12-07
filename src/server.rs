@@ -9,12 +9,15 @@ use crate::library::{self, Game};
 use crate::state::{with_state, Shared};
 use crate::steam;
 use axum::{
-    extract::{ConnectInfo, Path, Query, State},
-    http::{header, HeaderMap, StatusCode},
-    response::IntoResponse,
+    body::Body,
+    extract::{ConnectInfo, Path, Query, Request, State},
+    http::{header, HeaderMap, Method, StatusCode},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
     routing::{delete, get, post},
     Json, Router,
 };
+use std::convert::Infallible;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::{SocketAddr, UdpSocket};
@@ -445,6 +448,35 @@ async fn fetch_art(shared: Shared, client: reqwest::Client, game_id: String) {  
     }
 }
 
+/// CORS: client di origin lain (dev Vite localhost:5173, WebView Capacitor)
+/// harus bisa preflight karena memakai header x-pair-code + JSON.
+/// Server hanya bind LAN; pairing code tetap wajib untuk semua /api.
+async fn cors_middleware(req: Request, next: Next) -> Result<Response, Infallible> {
+    let mut response = if req.method() == Method::OPTIONS {
+        Response::new(Body::empty())
+    } else {
+        next.run(req).await
+    };
+    let headers = response.headers_mut();
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_ORIGIN,
+        "*".parse().expect("static"),
+    );
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_METHODS,
+        "GET, POST, DELETE, OPTIONS".parse().expect("static"),
+    );
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_HEADERS,
+        "Content-Type, X-Pair-Code".parse().expect("static"),
+    );
+    headers.insert(
+        header::ACCESS_CONTROL_MAX_AGE,
+        "86400".parse().expect("static"),
+    );
+    Ok(response)
+}
+
 fn router(state: ApiState) -> Router {
     Router::new()
         .route("/api/ping", get(ping))
@@ -457,6 +489,7 @@ fn router(state: ApiState) -> Router {
         .route("/offer", post(offer))
         .route("/{*path}", get(serve_client))
         .with_state(state)
+        .layer(middleware::from_fn(cors_middleware))
 }
 
 fn check_code(shared: &Shared, headers: &HeaderMap) -> bool {

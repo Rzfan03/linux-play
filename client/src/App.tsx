@@ -1,4 +1,4 @@
-import { Match, Show, Switch, createSignal, onSettled } from "solid-js";
+import { Match, Show, Switch, createSignal, onSettled, untrack } from "solid-js";
 import {
   GameDto,
   Session,
@@ -141,7 +141,7 @@ export default function App() {
       <Switch>
         <Match when={screen() === "connect"}>
           <Connect
-            initial={session()}
+            initial={untrack(() => session())}
             onPaired={(s) => {
               void enterLibrary(s);
             }}
@@ -150,7 +150,7 @@ export default function App() {
 
         <Match when={screen() === "library"}>
           <Library
-            session={session()}
+            session={untrack(() => session())}
             games={games()}
             onOpen={(g) => {
               setSelected(g);
@@ -165,7 +165,7 @@ export default function App() {
           {(g) => (
             <>
               <Detail
-                session={session()}
+                session={untrack(() => session())}
                 game={g()}
                 onBack={() => setScreen("library")}
                 onPlay={(game) => void startPlay(game)}
@@ -174,7 +174,7 @@ export default function App() {
               {nav()}
               <Show when={launching()}>
                 <LaunchOverlay
-                  session={session()}
+                  session={untrack(() => session())}
                   game={g()}
                   onDone={() => {
                     setLaunching(false);
@@ -195,7 +195,7 @@ export default function App() {
 
         <Match when={screen() === "game"}>
           <GameScreen
-            session={session()}
+            session={untrack(() => session())}
             game={selected() ?? games()[0] ?? null}
             editing={editing()}
             onExit={() => {
@@ -209,7 +209,7 @@ export default function App() {
 
         <Match when={screen() === "settings"}>
           <Settings
-            session={session()}
+            session={untrack(() => session())}
             onDisconnect={() => {
               clearSession();
               setGames([]);
