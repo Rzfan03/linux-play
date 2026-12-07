@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Linux Play — Icons</title>
+<style>
+/* Icon set used by the Linux Play host. Lucide, rendered monochrome. */
+:root{
+  --bg:#08080a; --ink:#f4f4f6; --ink-2:#c9c9cf; --muted:#8a8a91; --dim:#5a5a61;
+  --hair:rgba(255,255,255,.10); --field:#141418;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden}
+body{font-family:"Noto Sans","Helvetica Neue",sans-serif;font-weight:600;color:var(--ink);
+  background:radial-gradient(120% 90% at 50% 0%,#16161a 0%,#0b0b0d 55%,#060607 100%);
+  -webkit-font-smoothing:antialiased}
+.page{width:1920px;height:1080px;padding:56px 64px;display:flex;flex-direction:column}
+header{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:34px}
+h1{font-size:40px;font-weight:700;letter-spacing:-.02em}
+.sub{font-size:14px;color:var(--muted);margin-top:6px}
+.meta{font-family:"Noto Sans Mono",monospace;font-size:12px;color:var(--dim);text-align:right;line-height:1.8}
+
+section{margin-bottom:26px}
+section h2{font-size:13px;font-weight:600;color:var(--muted);margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:14px}
+.tile{height:132px;border-radius:14px;background:var(--field);border:1px solid var(--hair);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+.tile img{width:32px;height:32px;filter:invert(1) brightness(1.08);opacity:.92}
+.tile span{font-family:"Noto Sans Mono",monospace;font-size:11.5px;color:var(--muted);font-weight:600}
+
+.scale{display:flex;align-items:center;gap:44px;padding:22px 26px;border-radius:14px;
+  background:var(--field);border:1px solid var(--hair)}
+.scale .s{display:flex;align-items:center;gap:10px;color:var(--ink-2)}
+.scale img{filter:invert(1);opacity:.92}
+.scale label{font-family:"Noto Sans Mono",monospace;font-size:11px;color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div>
+      <h1>Icons</h1>
+      <div class="sub">One family, one stroke. Tinted with currentColor, never colored.</div>
+    </div>
+    <div class="meta">
+      Lucide 1.88 · ISC<br>
+      24 × 24 · stroke 1.5 · round caps<br>
+      assets/icons/*.svg · gpui::svg()
+    </div>
+  </header>
+
+  <section>
+    <h2>Navigation</h2>
+    <div class="grid">
+      <div class="tile"><img src="icons/arrow-left.svg" alt=""><span>arrow-left</span></div>
+      <div class="tile"><img src="icons/chevron-down.svg" alt=""><span>chevron-down</span></div>
+      <div class="tile"><img src="icons/chevron-right.svg" alt=""><span>chevron-right</span></div>
+      <div class="tile"><img src="icons/x.svg" alt=""><span>x</span></div>
+      <div class="tile"><img src="icons/search.svg" alt=""><span>search</span></div>
+      <div class="tile"><img src="icons/plus.svg" alt=""><span>plus</span></div>
+      <div class="tile"><img src="icons/maximize-2.svg" alt=""><span>maximize-2</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Status</h2>
+    <div class="grid">
+      <div class="tile"><img src="icons/bell.svg" alt=""><span>bell</span></div>
+      <div class="tile"><img src="icons/message-circle.svg" alt=""><span>message-circle</span></div>
+      <div class="tile"><img src="icons/trophy.svg" alt=""><span>trophy</span></div>
+      <div class="tile"><img src="icons/check.svg" alt=""><span>check</span></div>
+      <div class="tile"><img src="icons/circle-help.svg" alt=""><span>circle-help</span></div>
+      <div class="tile"><img src="icons/wifi.svg" alt=""><span>wifi</span></div>
+      <div class="tile"><img src="icons/battery-medium.svg" alt=""><span>battery-medium</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Devices</h2>
+    <div class="grid">
+      <div class="tile"><img src="icons/smartphone.svg" alt=""><span>smartphone</span></div>
+      <div class="tile"><img src="icons/headphones.svg" alt=""><span>headphones</span></div>
+      <div class="tile"><img src="icons/gamepad-2.svg" alt=""><span>gamepad-2</span></div>
+      <div class="tile"><img src="icons/power.svg" alt=""><span>power</span></div>
+      <div class="tile"><img src="icons/shopping-bag.svg" alt=""><span>shopping-bag</span></div>
+      <div class="tile"><img src="icons/sliders-horizontal.svg" alt=""><span>sliders-horizontal</span></div>
+      <div class="tile"><img src="icons/grip-vertical.svg" alt=""><span>grip-vertical</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Actions</h2>
+    <div class="grid">
+      <div class="tile"><img src="icons/settings.svg" alt=""><span>settings</span></div>
+      <div class="tile"><img src="icons/copy.svg" alt=""><span>copy</span></div>
+      <div class="tile"><img src="icons/refresh-cw.svg" alt=""><span>refresh-cw</span></div>
+      <div class="tile"><img src="icons/folder.svg" alt=""><span>folder</span></div>
+      <div class="tile"><img src="icons/folder-open.svg" alt=""><span>folder-open</span></div>
+      <div class="tile"><img src="icons/play.svg" alt=""><span>play</span></div>
+      <div class="tile"><img src="icons/minus.svg" alt=""><span>minus</span></div>
+    </div>
+  </section>
+
+  <section style="margin-top:auto">
+    <h2>Scale</h2>
+    <div class="scale">
+      <div class="s"><label>16</label><img src="icons/bell.svg" style="width:16px;height:16px"></div>
+      <div class="s"><label>20</label><img src="icons/bell.svg" style="width:20px;height:20px"></div>
+      <div class="s"><label>24</label><img src="icons/bell.svg" style="width:24px;height:24px"></div>
+      <div class="s"><label>32</label><img src="icons/bell.svg" style="width:32px;height:32px"></div>
+      <div class="s"><label>48</label><img src="icons/bell.svg" style="width:48px;height:48px"></div>
+      <div class="s"><label>64</label><img src="icons/bell.svg" style="width:64px;height:64px"></div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

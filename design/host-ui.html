@@ -1,0 +1,1144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Linux Play — Host</title>
+<style>
+/* Linux Play host, PS5 home layout 1:1, 1920×1080, dark monochrome. */
+:root{
+  --bg:#08080a;
+  --ink:#f4f4f6;
+  --ink-2:#c9c9cf;
+  --muted:#8a8a91;
+  --dim:#5a5a61;
+  --hair:rgba(255,255,255,.10);
+  --field:#1c1c21;
+  --ease:cubic-bezier(.2,1,.28,1);
+  --ease-soft:cubic-bezier(.4,0,.2,1);
+  --spring:cubic-bezier(.34,1.28,.64,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none !important}
+html,body{width:1920px;height:1080px;overflow:hidden}
+body{
+  font-family:"Noto Sans","Helvetica Neue",sans-serif;
+  font-weight:600;
+  color:var(--ink);
+  background:var(--bg);
+  -webkit-font-smoothing:antialiased;
+}
+.screen{position:relative;width:1920px;height:1080px;overflow:hidden;display:flex;flex-direction:column;
+  background:radial-gradient(120% 90% at 50% 0%,#16161a 0%,#0b0b0d 55%,#060607 100%)}
+
+/* selected game's key art, crossfading behind everything (like PS5) */
+.backdrop{position:absolute;inset:0;z-index:0;overflow:hidden;transition:opacity .55s var(--ease)}
+.backdrop.off{opacity:0}
+.backdrop-move{position:absolute;inset:-40px;will-change:transform}
+.wash{position:absolute;inset:0;background-size:cover;background-position:center 44%;
+  filter:blur(3px) saturate(.75) brightness(.62);opacity:0;transition:opacity .85s var(--ease)}
+.wash.on{opacity:.64}
+.veil{position:absolute;inset:0;z-index:1;
+  background:linear-gradient(180deg,rgba(8,8,10,.78) 0%,rgba(8,8,10,.48) 38%,rgba(8,8,10,.82) 72%,rgba(6,6,7,.95) 100%)}
+
+/* blurred waves, like the PS5 home background */
+.waves{position:absolute;inset:-90px;z-index:2;filter:blur(54px);opacity:.62;pointer-events:none}
+
+/* ------------------------------- top bar ------------------------------- */
+.topbar{position:relative;z-index:3;height:116px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 56px}
+.who{display:flex;align-items:center;gap:16px}
+.avatar{width:48px;height:48px;border-radius:50%;background:#26262b;color:#fff;display:grid;place-items:center;
+  font-size:19px;font-weight:600;flex:none;box-shadow:0 0 0 1px rgba(255,255,255,.12) inset}
+.who .name{font-size:16px;font-weight:700;line-height:1.2;letter-spacing:-.01em}
+.who .sub{font-size:12.5px;color:var(--muted);margin-top:2px}
+.actions{display:flex;align-items:center;gap:34px}
+.actions svg{width:25px;height:25px;display:block;stroke:var(--ink-2);fill:none;stroke-width:1.5;
+  stroke-linecap:round;stroke-linejoin:round;opacity:.85}
+.clock{font-size:16px;font-weight:600;margin-left:10px;letter-spacing:.01em}
+
+/* --------------------------------- tabs --------------------------------- */
+.tabs{position:relative;z-index:3;flex:none;height:56px;display:flex;align-items:flex-start;gap:40px;padding:0 56px}
+.tab{font-size:21px;font-weight:600;color:var(--muted);cursor:pointer;background:none;border:0;font-family:inherit;padding:0;line-height:1.2;
+  transition:font-size .34s var(--ease),color .22s ease,letter-spacing .3s var(--ease)}
+.tab.active{font-size:27px;font-weight:700;color:var(--ink);letter-spacing:-.01em}
+.tab:hover{color:var(--ink-2)}
+.tab:active{transform:scale(.97)}
+
+/* ------------------------------- library -------------------------------- */
+.stage{position:relative;z-index:2;flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:34px;padding-bottom:70px}
+.carousel{width:100%;height:600px;display:flex;align-items:center;justify-content:flex-start;overflow:hidden;cursor:grab}
+.carousel.drag{cursor:grabbing}
+.carousel.drag .tile{pointer-events:none}
+.row{display:flex;align-items:center;gap:30px;will-change:transform;transition:transform .58s var(--ease)}
+.tile{position:relative;flex:none;width:340px;height:453px;border-radius:16px;overflow:hidden;background:#1a1a1e;
+  box-shadow:0 16px 40px rgba(0,0,0,.45);cursor:pointer;
+  filter:brightness(.62) saturate(.8);
+  transition:width .58s var(--spring),height .58s var(--spring),border-radius .4s var(--ease),
+    filter .3s ease,box-shadow .3s ease,transform .3s var(--ease);
+  animation:tileIn .7s var(--ease) backwards;animation-delay:calc(var(--i,0) * 55ms)}
+@keyframes tileIn{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+.tile img{width:100%;height:100%;object-fit:cover;display:block;
+  transition:transform .65s var(--ease),filter .3s ease}
+.tile:hover{filter:brightness(.85) saturate(.95)}
+.tile:active{transform:scale(.985)}
+.tile.sel{width:430px;height:573px;border-radius:20px;filter:none;
+  box-shadow:0 36px 80px rgba(0,0,0,.72), 0 0 0 1px rgba(255,255,255,.22)}
+.tile.sel:hover{filter:none}
+.tile.sel:active{transform:scale(1)}
+.tile.sel img{animation:selArt 1.2s var(--ease) both}
+@keyframes selArt{from{opacity:.55;filter:brightness(.72) saturate(.9)}to{opacity:1;filter:none}}
+.tile.add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+  background:rgba(255,255,255,.04);border:1px dashed rgba(255,255,255,.24);box-shadow:none;filter:none}
+.tile.add svg{width:36px;height:36px;stroke:var(--muted);fill:none;stroke-width:1.4;stroke-linecap:round}
+.tile.add span{font-size:16px;font-weight:600;color:var(--muted)}
+.tile.add:hover{filter:none;background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.36)}
+.title{text-align:center;font-size:36px;line-height:1.15;font-weight:700;letter-spacing:-.02em}
+.title small{display:block;margin-top:8px;font-size:15px;font-weight:600;letter-spacing:0;color:var(--muted)}
+
+/* --------------------------------- host --------------------------------- */
+.hostview{position:relative;z-index:2;flex:1;min-height:0;padding:30px 56px 0;display:flex;gap:24px}
+.aside{width:420px;flex:none;display:flex;flex-direction:column;gap:20px}
+.panel{flex:1;min-width:0;display:grid;grid-template-columns:1fr 1fr;gap:20px;align-content:start}
+
+.card{position:relative;border-radius:16px;background:#141418;border:1px solid var(--hair);
+  box-shadow:0 12px 30px rgba(0,0,0,.35);padding:22px 24px;display:flex;flex-direction:column;min-height:0}
+.card > .label{font-size:14px;font-weight:600;color:var(--muted)}
+
+/* pairing */
+.pair{flex:none;height:318px;background:#f4f4f6;border-color:#f4f4f6;color:#111114;padding:26px 28px}
+.pair .label{color:#5f5f66}
+.pair .code{font-family:"Noto Sans Mono",monospace;font-size:64px;line-height:1;font-weight:700;
+  letter-spacing:.04em;white-space:nowrap;margin-top:22px}
+.pair .hint{color:#5f5f66;font-size:13.5px;margin-top:12px}
+.pair .code-actions{display:flex;align-items:center;gap:10px;margin-top:16px}
+.pair .code-actions button{height:34px;padding:0 14px;border-radius:8px;border:1px solid rgba(0,0,0,.18);
+  background:transparent;color:#111114;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.pair .code-actions button:hover{background:rgba(0,0,0,.06)}
+.pair .url{margin-top:auto;padding-top:16px;border-top:1px solid rgba(0,0,0,.14);
+  font-family:"Noto Sans Mono",monospace;font-size:14.5px;color:#2a2a30}
+
+/* master server switch */
+.master{gap:0;flex:none;height:150px}
+.mhead{display:flex;align-items:center;justify-content:space-between}
+.master .state{display:flex;align-items:center;gap:10px;margin-top:12px}
+.master .state .dot{width:8px;height:8px;border-radius:50%;background:var(--dim)}
+.master .state.on .dot{background:#f4f4f6;box-shadow:0 0 0 3px rgba(255,255,255,.14)}
+.master .state span{font-size:22px;font-weight:700}
+.master .meta{margin-top:auto;display:flex;flex-direction:column;gap:3px;
+  font-family:"Noto Sans Mono",monospace;font-size:12.5px;color:var(--muted)}
+.master .meta b{color:var(--ink-2);font-weight:600}
+
+/* devices */
+.devices{padding-bottom:18px}
+.dhead{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.dhead .count{font-family:"Noto Sans Mono",monospace;font-size:11.5px;color:var(--dim)}
+.dlist{display:flex;flex-direction:column;margin-top:4px}
+.dev{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--hair)}
+.dev:first-child{border-top:0}
+.dev .icon{width:34px;height:34px;border-radius:9px;background:var(--field);display:grid;place-items:center;flex:none}
+.dev .icon svg{width:17px;height:17px;stroke:var(--ink-2);fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.dev .who2{min-width:0;flex:1}
+.dev .who2 b{display:block;font-size:14px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dev .who2 span{display:block;font-family:"Noto Sans Mono",monospace;font-size:11px;color:var(--muted);margin-top:1px}
+.dev .pairbtn{height:30px;padding:0 12px;border-radius:7px;border:0;background:#f4f4f6;color:#111114;
+  font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer;flex:none}
+.dev .paired{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:5px;flex:none}
+.dev .paired svg{width:13px;height:13px;stroke:var(--ink-2);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.devnote{margin-top:auto;font-size:12px;line-height:1.45;color:var(--dim)}
+.toggle-row{display:flex;align-items:center;justify-content:space-between;margin-top:10px;
+  padding-top:12px;border-top:1px solid var(--hair);font-size:13.5px;color:var(--ink-2)}
+
+/* settings groups */
+.group{display:flex;flex-direction:column;gap:0;padding-bottom:8px}
+.group h3{font-size:15px;font-weight:700;color:var(--ink);margin-bottom:6px}
+.srow{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:46px;
+  border-top:1px solid var(--hair)}
+.srow:first-of-type{border-top:0}
+.srow .txt{min-width:0}
+.srow .txt span{display:block;font-size:14.5px;color:var(--ink-2)}
+.srow .txt small{display:block;font-size:11.5px;color:var(--dim);margin-top:1px}
+
+/* controls */
+.switch{width:46px;height:26px;border-radius:13px;background:rgba(255,255,255,.16);position:relative;flex:none;cursor:pointer;
+  transition:background-color .15s ease}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;
+  background:#9a9aa1;transition:transform .15s ease, background-color .15s ease}
+.switch.on{background:#f4f4f6}
+.switch.on::after{transform:translateX(20px);background:#111114}
+
+.select{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 10px 0 12px;border-radius:8px;
+  background:var(--field);border:1px solid var(--hair);font-family:inherit;font-size:13px;color:var(--ink);
+  cursor:pointer;white-space:nowrap}
+.select svg{width:13px;height:13px;stroke:var(--muted);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+.seg{display:inline-flex;background:var(--field);border:1px solid var(--hair);border-radius:8px;padding:3px;gap:2px}
+.seg button{height:28px;padding:0 12px;border:0;border-radius:6px;background:transparent;color:var(--muted);
+  font-family:inherit;font-size:12.5px;cursor:pointer}
+.seg button.on{background:#f4f4f6;color:#111114;font-weight:600}
+
+.field{width:116px;height:34px;border-radius:8px;background:var(--field);border:1px solid var(--hair);
+  color:var(--ink);font-family:"Noto Sans Mono",monospace;font-size:13px;padding:0 10px;text-align:right}
+.field.wide{width:170px;text-align:left}
+
+.range{display:flex;align-items:center;gap:10px;flex:none}
+.range .track{position:relative;width:150px;height:4px;border-radius:2px;background:rgba(255,255,255,.16)}
+.range .fill{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:#f4f4f6}
+.range .knob{position:absolute;top:50%;width:14px;height:14px;border-radius:50%;background:#f4f4f6;
+  transform:translate(-50%,-50%)}
+.range .val{font-family:"Noto Sans Mono",monospace;font-size:12.5px;color:var(--muted);width:52px;text-align:right}
+
+/* ------------------------------- activity ------------------------------- */
+.logwrap{position:relative;z-index:2;flex:1;min-height:0;padding:34px 56px 0}
+.logcard{height:100%;border-radius:16px;background:#141418;border:1px solid var(--hair);padding:30px 32px;overflow:hidden}
+.logcard h2{font-size:14px;font-weight:600;color:var(--muted);margin-bottom:18px}
+.entry{display:flex;gap:24px;padding:13px 0;border-top:1px solid var(--hair);
+  font-family:"Noto Sans Mono",monospace;font-size:15px;color:var(--ink-2)}
+.entry .t{color:var(--muted);width:76px;flex:none}
+.entry .k{width:130px;flex:none;color:var(--dim)}
+
+/* -------------------------------- modal --------------------------------- */
+.modal{position:absolute;inset:0;z-index:20;display:grid;place-items:center;
+  background:rgba(4,4,6,.62);backdrop-filter:blur(8px)}
+.dialog{width:760px;background:#141418;border:1px solid rgba(255,255,255,.14);border-radius:22px;
+  padding:38px 40px;box-shadow:0 50px 120px rgba(0,0,0,.7)}
+.dialog.wide{width:980px}
+.dialog h2{font-size:25px;font-weight:700;letter-spacing:-.01em}
+.dialog .lead{font-size:14px;color:var(--muted);margin-top:6px;margin-bottom:26px}
+.flabel{display:block;font-size:13px;color:var(--muted);margin-bottom:8px}
+.flabel .opt{color:var(--dim);font-size:11.5px;margin-left:6px}
+.input{width:100%;height:50px;border-radius:10px;background:var(--field);border:1px solid var(--hair);
+  color:var(--ink);font-family:inherit;font-size:15px;padding:0 15px;outline:none}
+.input::placeholder{color:var(--dim)}
+.input.mono{font-family:"Noto Sans Mono",monospace;font-size:14px}
+.fgroup{margin-top:18px}
+.fhint{display:flex;align-items:center;gap:8px;margin-top:9px;font-size:12.5px;color:var(--dim)}
+.fhint svg{width:14px;height:14px;stroke:var(--dim);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.form{display:flex;gap:34px;align-items:flex-start}
+.fields{flex:1;min-width:0}
+.artside{width:216px;flex:none;display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.artpreview{width:100%;aspect-ratio:3/4;border-radius:12px;overflow:hidden;background:#1c1c21;border:1px solid var(--hair)}
+.artpreview img{width:100%;height:100%;object-fit:cover;display:block}
+.artmeta{font-family:"Noto Sans Mono",monospace;font-size:11.5px;color:var(--muted)}
+.togglerow2{display:flex;align-items:center;justify-content:space-between;width:100%;
+  margin-top:8px;padding-top:12px;border-top:1px solid var(--hair);font-size:12.5px;color:var(--ink-2)}
+.inputrow{display:flex;gap:10px}
+.inputrow .input{flex:1;min-width:0}
+.browse{height:50px;padding:0 15px;border-radius:10px;background:var(--field);border:1px solid var(--hair);
+  color:var(--ink-2);font-family:inherit;font-size:13.5px;display:inline-flex;align-items:center;gap:8px;
+  cursor:pointer;flex:none;white-space:nowrap}
+.browse:hover{background:#242429}
+.browse svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.dialog .actions{display:flex;justify-content:flex-end;gap:12px;margin-top:30px}
+.btn-ghost{height:46px;padding:0 22px;border-radius:10px;background:transparent;border:1px solid rgba(255,255,255,.18);
+  color:var(--ink-2);font-family:inherit;font-size:14.5px;cursor:pointer}
+.btn-ghost:hover{background:rgba(255,255,255,.06)}
+.btn-fill{height:46px;padding:0 26px;border-radius:10px;background:#f4f4f6;color:#111114;border:0;
+  font-family:inherit;font-size:14.5px;font-weight:700;cursor:pointer}
+
+/* file picker */
+.dialog.picker{width:940px;height:650px;display:flex;flex-direction:column;padding:32px 36px}
+.crumb{display:flex;align-items:center;gap:7px;margin:18px 0 16px;
+  font-family:"Noto Sans Mono",monospace;font-size:12.5px;color:var(--muted)}
+.crumb b{color:var(--ink-2);font-weight:600}
+.crumb svg{width:14px;height:14px;stroke:var(--dim);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pbody{flex:1;display:flex;gap:22px;min-height:0}
+.places{width:196px;flex:none;border-right:1px solid var(--hair);display:flex;flex-direction:column;gap:2px;padding-right:16px}
+.place{height:38px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:8px;font-size:13.5px;color:var(--ink-2)}
+.place.on{background:rgba(255,255,255,.08);color:var(--ink)}
+.place svg{width:16px;height:16px;stroke:var(--muted);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.files{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;overflow:hidden}
+.frow{height:42px;display:flex;align-items:center;gap:12px;padding:0 12px;border-radius:8px;
+  font-size:13.5px;color:var(--ink-2)}
+.frow svg{width:17px;height:17px;stroke:var(--muted);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.frow.sel{background:rgba(255,255,255,.09);color:var(--ink)}
+.frow .sz{margin-left:auto;font-family:"Noto Sans Mono",monospace;font-size:11.5px;color:var(--dim)}
+.picker .actions{margin-top:auto;padding-top:18px;border-top:1px solid var(--hair)}
+
+/* ------------------------------- runtimes ------------------------------- */
+.runview{position:relative;z-index:2;flex:1;min-height:0;padding:24px 56px 0;display:flex;flex-direction:column;gap:18px}
+.runhead{display:flex;align-items:flex-end;justify-content:space-between}
+.runhead h1{font-size:28px;font-weight:700;letter-spacing:-.015em}
+.runhead p{font-size:13.5px;color:var(--muted);margin-top:4px}
+.runbtn{height:42px;padding:0 18px;border-radius:10px;background:#f4f4f6;color:#111114;border:0;
+  font-family:inherit;font-size:13.5px;font-weight:700;display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.runbtn svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.rungrid{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:20px}
+.runcard{padding:20px 24px}
+.rhead{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:2px}
+.rhead h3{font-size:16px;font-weight:700}
+.rhead .cnt{font-family:"Noto Sans Mono",monospace;font-size:11.5px;color:var(--dim)}
+.rrow{display:flex;align-items:center;gap:14px;padding:11px 0;border-top:1px solid var(--hair)}
+.rrow .ric{width:36px;height:36px;border-radius:9px;background:var(--field);display:grid;place-items:center;flex:none}
+.rrow .ric svg{width:18px;height:18px;stroke:var(--ink-2);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.rrow .rmeta{flex:1;min-width:0}
+.rrow .rmeta b{display:block;font-size:14px;font-weight:600}
+.rrow .rmeta span{display:block;font-family:"Noto Sans Mono",monospace;font-size:11px;color:var(--muted);margin-top:1px}
+.rrow .tag{font-size:11px;font-weight:600;padding:3px 8px;border-radius:6px;border:1px solid var(--hair);color:var(--muted);flex:none}
+.rrow .tag.def{background:#f4f4f6;color:#111114;border-color:#f4f4f6}
+.rrow .ract{font-size:12.5px;color:var(--muted);background:none;border:0;cursor:pointer;font-family:inherit;font-weight:600;flex:none}
+.rrow .ract:hover{color:var(--ink)}
+.rfoot{margin-top:auto;padding-top:10px;border-top:1px solid var(--hair);display:flex;justify-content:flex-end}
+.sval{font-family:"Noto Sans Mono",monospace;font-size:13px;font-weight:600;color:var(--ink-2)}
+.rbar{height:3px;border-radius:2px;background:rgba(255,255,255,.12);margin-top:8px;overflow:hidden}
+.rbar div{height:100%;background:#f4f4f6;width:46%}
+.runfoot{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:auto;padding-bottom:26px}
+.infocard{padding:15px 20px;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:16px;font-size:12.5px;color:var(--muted)}
+.infocard .find{display:inline-flex;align-items:center;gap:8px;flex:none}
+.infocard .find svg{width:15px;height:15px;stroke:var(--muted);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.infocard code{font-family:"Noto Sans Mono",monospace;font-size:12px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* -------------------------------- bottom -------------------------------- */
+.chevron{position:absolute;left:50%;bottom:54px;z-index:4;color:var(--ink-2);opacity:.65;
+  transform:translateX(-50%);animation:chev 2.6s ease-in-out infinite}
+.chevron svg{width:32px;height:32px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+@keyframes chev{0%,100%{transform:translate(-50%,0);opacity:.5}50%{transform:translate(-50%,5px);opacity:.85}}
+.pill{position:absolute;right:44px;bottom:34px;z-index:4;width:70px;height:42px;border-radius:12px;
+  background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.14);
+  display:grid;place-items:center;color:var(--ink)}
+.pill svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+
+/* -------------------------------- toast --------------------------------- */
+.toast{position:absolute;left:50%;bottom:96px;z-index:25;transform:translate(-50%,16px);opacity:0;
+  background:#f4f4f6;color:#111114;border-radius:12px;padding:12px 18px;font-size:13.5px;font-weight:600;
+  box-shadow:0 18px 50px rgba(0,0,0,.5);transition:opacity .28s ease,transform .34s var(--ease);
+  pointer-events:none;white-space:nowrap}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* ------------------------------ game launch ------------------------------ */
+.launch{position:absolute;inset:0;z-index:30;background:#050506;overflow:hidden;cursor:pointer}
+.launch-art{position:absolute;inset:-8%;background-size:cover;background-position:center 36%;
+  transform:scale(1.12);filter:blur(3px) brightness(.52) saturate(.9);opacity:0;will-change:transform;
+  transition:transform 3.2s var(--ease),opacity 1s ease}
+.launch.on .launch-art{transform:scale(1.02);opacity:.9}
+.launch-veil{position:absolute;inset:0;background:
+  radial-gradient(66% 58% at 50% 46%,rgba(5,5,6,.10) 0%,rgba(5,5,6,.62) 62%,rgba(5,5,6,.94) 100%),
+  linear-gradient(180deg,rgba(5,5,6,.62) 0%,rgba(5,5,6,.18) 40%,rgba(5,5,6,.88) 100%)}
+
+.launch-body{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;text-align:center;padding-bottom:16px;
+  opacity:0;transform:translateY(12px);transition:opacity .7s ease .1s,transform .9s var(--ease) .1s}
+.launch.on .launch-body{opacity:1;transform:none}
+.launch-brand{font-size:12.5px;font-weight:600;letter-spacing:.28em;text-transform:uppercase;color:rgba(255,255,255,.5)}
+.launch-title{font-size:76px;line-height:1.05;font-weight:700;letter-spacing:-.03em;text-transform:uppercase;
+  max-width:1200px;margin-top:18px;text-shadow:0 10px 50px rgba(0,0,0,.7)}
+.launch-rule{width:48px;height:2px;background:rgba(255,255,255,.45);margin:24px 0 20px}
+.launch-status{font-size:14px;font-weight:600;color:rgba(255,255,255,.66);min-height:20px}
+
+.launch-hint{position:absolute;left:0;right:0;bottom:40px;z-index:2;text-align:center;
+  font-size:12px;color:rgba(255,255,255,.34);opacity:0;transition:opacity .5s ease}
+.launch.on .launch-hint{opacity:1}
+.launch-progress{position:absolute;left:0;right:0;bottom:0;height:2px;background:rgba(255,255,255,.10)}
+.launch-progress i{display:block;height:100%;width:0;background:#f4f4f6;
+  transition:width 3s cubic-bezier(.3,.7,.3,1)}
+.launch.on .launch-progress i{width:100%}
+
+.launch.cut .launch-art{opacity:0;transform:scale(1.04);transition:opacity .8s ease,transform 1.2s ease}
+.launch.cut .launch-body{opacity:0;transform:scale(.99);transition:opacity .4s ease}
+.launch.cut .launch-hint{opacity:0;transition:opacity .2s ease}
+.launch-end{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;gap:8px;
+  align-items:center;justify-content:center;opacity:0;transition:opacity .5s ease}
+.launch.cut .launch-end{opacity:1;transition-delay:.5s}
+.launch-end b{font-size:15px;font-weight:600;color:var(--muted)}
+.launch-end span{font-size:12px;color:var(--dim)}
+
+/* ------------------------------ view motion ------------------------------ */
+#view-library,#view-host,#view-runtimes,#view-activity{animation:viewIn .42s var(--ease) both}
+@keyframes viewIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.modal{animation:fadeIn .2s ease both}
+.dialog{animation:dialogIn .34s var(--ease) both}
+@keyframes fadeIn{from{opacity:0}}
+@keyframes dialogIn{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
+button{transition:transform .12s ease,background-color .16s ease,color .16s ease,border-color .16s ease,opacity .16s ease}
+button:active{transform:scale(.97)}
+
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.001ms !important;animation-delay:0ms !important;transition-duration:.001ms !important}
+  .backdrop-move{transform:none !important}
+}
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="backdrop" id="backdrop">
+    <div class="backdrop-move" id="backdropMove"></div>
+  </div>
+  <div class="veil"></div>
+  <canvas class="waves" id="waves" width="2100" height="1260"></canvas>
+
+  <header class="topbar">
+    <div class="who">
+      <div class="avatar">L</div>
+      <div>
+        <div class="name">Linux Play</div>
+        <div class="sub">Host · 192.168.64.24</div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <svg id="addBtn" viewBox="0 0 24 24" style="cursor:pointer"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2"/><path d="M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2"/><path d="M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3"/><path d="M4 22h16"/><path d="M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z"/><path d="M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
+      <svg viewBox="0 0 24 24"><line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59l-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258q-.01-.075-.017-.151A4 4 0 0 0 17.32 5"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M16 10a4 4 0 0 1-8 0"/><path d="M3.103 6.034h17.794"/><path d="M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>
+      <div class="clock" id="clock">--:--</div>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="library">Library</button>
+    <button class="tab" data-tab="host">Host</button>
+    <button class="tab" data-tab="runtimes">Runtimes</button>
+    <button class="tab" data-tab="activity">Activity</button>
+  </nav>
+
+  <!-- ============================== library ============================== -->
+  <main class="stage" id="view-library">
+    <div class="carousel">
+      <div class="row" id="row"></div>
+    </div>
+    <div class="title" id="title">Cyberpunk 2077</div>
+  </main>
+
+  <!-- =============================== host ================================ -->
+  <main class="hostview" id="view-host" hidden>
+    <aside class="aside">
+      <div class="card pair">
+        <div class="label">Pairing code</div>
+        <div class="code">482 917</div>
+        <div class="hint">Enter this on your phone to connect</div>
+        <div class="code-actions">
+          <button>New code</button>
+          <button>Copy link</button>
+        </div>
+        <div class="url">http://192.168.64.24:47654</div>
+      </div>
+
+      <div class="card master">
+        <div class="mhead">
+          <span class="label">Host</span>
+          <div class="switch" id="masterSwitch"></div>
+        </div>
+        <div class="state" id="hostState">
+          <span class="dot"></span><span>Stopped</span>
+        </div>
+        <div class="meta">
+          <div>port <b>47654</b></div>
+          <div>uptime <b>—</b></div>
+        </div>
+      </div>
+
+      <div class="card devices">
+        <div class="dhead">
+          <span class="label">Devices</span>
+          <span class="count" id="devCount">2 found</span>
+        </div>
+        <div class="dlist" id="dlist">
+          <div class="dev">
+            <div class="icon"><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2" ry="2"/><path d="M12 18h.01"/></svg></div>
+            <div class="who2"><b>Pixel 8</b><span>192.168.64.51</span></div>
+            <button class="pairbtn" data-sfx="notify">Pair</button>
+          </div>
+          <div class="dev">
+            <div class="icon"><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2" ry="2"/><path d="M12 18h.01"/></svg></div>
+            <div class="who2"><b>Galaxy S24</b><span>192.168.64.63</span></div>
+            <div class="paired"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Paired</div>
+          </div>
+        </div>
+        <div class="toggle-row"><span>Allow new pairings</span><div class="switch on"></div></div>
+        <div class="devnote">Phones on the same Wi-Fi appear here automatically.</div>
+      </div>
+    </aside>
+
+    <section class="panel">
+      <div class="card group">
+        <h3>Server</h3>
+        <div class="srow"><div class="txt"><span>Port</span></div><input class="field" value="47654"></div>
+        <div class="srow"><div class="txt"><span>Bind address</span></div>
+          <button class="select">0.0.0.0<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>
+        <div class="srow"><div class="txt"><span>Start with host</span><small>open the server on launch</small></div><div class="switch"></div></div>
+        <div class="srow"><div class="txt"><span>Max phones</span></div>
+          <button class="select">1<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>
+      </div>
+
+      <div class="card group">
+        <h3>Capture</h3>
+        <div class="srow"><div class="txt"><span>Backend</span></div>
+          <button class="select">PipeWire portal<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>
+        <div class="srow"><div class="txt"><span>Output</span></div>
+          <button class="select">eDP-1 · 1920×1080<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>
+        <div class="srow"><div class="txt"><span>Frame rate</span></div>
+          <div class="seg"><button>30</button><button class="on">60</button><button>120</button></div></div>
+        <div class="srow"><div class="txt"><span>Capture cursor</span></div><div class="switch on"></div></div>
+      </div>
+
+      <div class="card group">
+        <h3>Encoder</h3>
+        <div class="srow"><div class="txt"><span>Codec</span></div>
+          <div class="seg"><button class="on">H.264</button><button>H.265</button></div></div>
+        <div class="srow"><div class="txt"><span>Bitrate</span></div>
+          <div class="range"><div class="track"><div class="fill" style="width:40%"></div><div class="knob" style="left:40%"></div></div><span class="val">20 Mbps</span></div></div>
+        <div class="srow"><div class="txt"><span>Preset</span></div>
+          <button class="select">veryfast<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>
+        <div class="srow"><div class="txt"><span>Low latency</span></div><div class="switch on"></div></div>
+      </div>
+
+      <div class="card group">
+        <h3>Input</h3>
+        <div class="srow"><div class="txt"><span>Pointer</span></div>
+          <div class="seg"><button class="on">wlroots</button><button>uinput</button></div></div>
+        <div class="srow"><div class="txt"><span>Keyboard</span></div>
+          <div class="seg"><button class="on">wlroots</button><button>uinput</button></div></div>
+        <div class="srow"><div class="txt"><span>Touch mode</span></div>
+          <div class="seg"><button class="on">Direct</button><button>Trackpad</button></div></div>
+        <div class="srow"><div class="txt"><span>Stick deadzone</span></div>
+          <div class="range"><div class="track"><div class="fill" style="width:16%"></div><div class="knob" style="left:16%"></div></div><span class="val">8%</span></div></div>
+      </div>
+
+      <div class="card group">
+        <h3>Audio</h3>
+        <div class="srow"><div class="txt"><span>Stream audio</span></div><div class="switch on"></div></div>
+        <div class="srow"><div class="txt"><span>Codec</span></div>
+          <button class="select">Opus<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>
+        <div class="srow"><div class="txt"><span>Volume</span></div>
+          <div class="range"><div class="track"><div class="fill" style="width:80%"></div><div class="knob" style="left:80%"></div></div><span class="val">80%</span></div></div>
+      </div>
+
+      <div class="card group">
+        <h3>System</h3>
+        <div class="srow"><div class="txt"><span>Log level</span></div>
+          <button class="select">Info<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>
+        <div class="srow"><div class="txt"><span>Client directory</span></div>
+          <input class="field wide" value="client/dist"></div>
+        <div class="srow"><div class="txt"><span>Open host URL</span></div>
+          <button class="select">Copy<svg viewBox="0 0 24 24"><path d="M9 9h10v10H9z"/><path d="M5 5h10v4"/></svg></button></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============================== runtimes ============================= -->
+  <main class="runview" id="view-runtimes" hidden>
+    <div class="runhead">
+      <div>
+        <h1>Runtimes</h1>
+        <p>Proton and Wine builds used to launch Windows games.</p>
+      </div>
+      <button class="runbtn" id="downloadRunner">
+        <svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+        Download runner
+      </button>
+    </div>
+
+    <div class="rungrid">
+      <div class="card runcard">
+        <div class="rhead"><h3>Proton</h3><span class="cnt">2 installed</span></div>
+        <div class="rrow">
+          <div class="ric"><svg viewBox="0 0 24 24"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg></div>
+          <div class="rmeta"><b>GE-Proton9-20</b><span>GloriousEggroll · GitHub · 468 MB</span></div>
+          <span class="tag def">Default</span>
+          <button class="ract">Remove</button>
+        </div>
+        <div class="rrow">
+          <div class="ric"><svg viewBox="0 0 24 24"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg></div>
+          <div class="rmeta"><b>Proton Experimental</b><span>Valve · Steam · 512 MB</span></div>
+          <span class="tag">Set default</span>
+          <button class="ract">Remove</button>
+        </div>
+        <div class="rrow">
+          <div class="ric"><svg viewBox="0 0 24 24"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg></div>
+          <div class="rmeta"><b>Proton 9.0</b><span>Valve · Steam · downloading 46%</span>
+            <div class="rbar"><div></div></div>
+          </div>
+        </div>
+        <div class="rfoot"><button class="ract">Browse all builds</button></div>
+      </div>
+
+      <div class="card runcard">
+        <div class="rhead"><h3>Wine</h3><span class="cnt">1 installed</span></div>
+        <div class="rrow">
+          <div class="ric"><svg viewBox="0 0 24 24"><path d="M8 22h8"/><path d="M7 2h10l-1 6H8z"/><path d="M8 8c0 5 8 5 8 10H8C8 13 16 13 16 8"/></svg></div>
+          <div class="rmeta"><b>Wine 9.21</b><span>WineHQ · 312 MB</span></div>
+          <span class="tag def">Default</span>
+          <button class="ract">Remove</button>
+        </div>
+        <div class="rrow">
+          <div class="ric"><svg viewBox="0 0 24 24"><path d="M8 22h8"/><path d="M7 2h10l-1 6H8z"/><path d="M8 8c0 5 8 5 8 10H8C8 13 16 13 16 8"/></svg></div>
+          <div class="rmeta"><b>Wine Staging 9.21</b><span>WineHQ · 340 MB</span></div>
+          <button class="ract">Install</button>
+        </div>
+        <div class="rrow">
+          <div class="ric"><svg viewBox="0 0 24 24"><path d="M8 22h8"/><path d="M7 2h10l-1 6H8z"/><path d="M8 8c0 5 8 5 8 10H8C8 13 16 13 16 8"/></svg></div>
+          <div class="rmeta"><b>Wine 8.0</b><span>WineHQ · 296 MB</span></div>
+          <button class="ract">Install</button>
+        </div>
+        <div class="rfoot"><button class="ract">Browse all builds</button></div>
+      </div>
+
+      <div class="card group">
+        <h3>Defaults</h3>
+        <div class="srow"><div class="txt"><span>Windows games</span></div>
+          <button class="select">GE-Proton9-20<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button></div>
+        <div class="srow"><div class="txt"><span>Native games</span></div>
+          <button class="select">System<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button></div>
+        <div class="srow"><div class="txt"><span>Auto-install missing runner</span><small>fetch it before launch</small></div>
+          <div class="switch on"></div></div>
+      </div>
+
+      <div class="card group">
+        <h3>Storage</h3>
+        <div class="srow"><div class="txt"><span>Runners</span></div><b class="sval">1.4 GB</b></div>
+        <div class="srow"><div class="txt"><span>Prefixes</span></div><b class="sval">3.2 GB</b></div>
+        <div class="srow"><div class="txt"><span>Location</span></div><button class="ract">Open folder</button></div>
+      </div>
+    </div>
+
+    <div class="runfoot">
+      <div class="card infocard">
+        <span class="find"><svg viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>Runners</span>
+        <code>~/.local/share/linux-play/runners</code>
+      </div>
+      <div class="card infocard">
+        <span class="find"><svg viewBox="0 0 24 24"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>Prefixes</span>
+        <code>~/.local/share/linux-play/prefixes</code>
+      </div>
+    </div>
+  </main>
+
+  <!-- ============================== activity ============================= -->
+  <main class="logwrap" id="view-activity" hidden>
+    <div class="logcard">
+      <h2>This session</h2>
+      <div class="entry"><span class="t">10:44:12</span><span class="k">server</span><span>Server stopped · port 47654</span></div>
+      <div class="entry"><span class="t">10:43:58</span><span class="k">steam</span><span>Artwork resolved · Baldur's Gate 3 · appid 1086940</span></div>
+      <div class="entry"><span class="t">10:43:55</span><span class="k">steam</span><span>Artwork resolved · HELLDIVERS 2 · appid 553850</span></div>
+      <div class="entry"><span class="t">10:43:51</span><span class="k">library</span><span>Library loaded · 2 games</span></div>
+      <div class="entry"><span class="t">10:41:02</span><span class="k">capture</span><span>PipeWire portal ready · 1920×1080</span></div>
+      <div class="entry"><span class="t">10:41:00</span><span class="k">input</span><span>zwlr_virtual_pointer_v1 · zwp_virtual_keyboard_v1</span></div>
+      <div class="entry"><span class="t">10:40:58</span><span class="k">host</span><span>Listening · 0.0.0.0:47654</span></div>
+    </div>
+  </main>
+
+  <div class="modal" id="addModal" hidden>
+    <div class="dialog wide">
+      <h2>Add game</h2>
+      <div class="lead">Linux Play reads the folder, finds the executable and fetches Steam artwork.</div>
+
+      <div class="form">
+        <div class="fields">
+          <div class="fgroup">
+            <label class="flabel">Title</label>
+            <input class="input" value="HELLDIVERS 2">
+          </div>
+          <div class="fgroup">
+            <label class="flabel">Game folder</label>
+            <div class="inputrow">
+              <input class="input mono" value="/home/void/Games/HELLDIVERS 2">
+              <button class="browse" data-pick="folder">
+                <svg viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg>
+                Browse
+              </button>
+            </div>
+          </div>
+          <div class="fgroup">
+            <label class="flabel">Executable</label>
+            <div class="inputrow">
+              <input class="input mono" value="run.sh">
+              <button class="browse" data-pick="file">
+                <svg viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M15 2v5h5"/></svg>
+                Browse
+              </button>
+            </div>
+            <div class="fhint">
+              <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>
+              Detected automatically · run.sh, .AppImage, .x86_64
+            </div>
+          </div>
+          <div class="fgroup">
+            <label class="flabel">Runner</label>
+            <div class="inputrow">
+              <button class="select" style="flex:1;justify-content:space-between;height:50px;font-size:14px">
+                Proton · GE-Proton9-20
+                <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <button class="browse" id="manageRuntimes">
+                <svg viewBox="0 0 24 24"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
+                Manage
+              </button>
+            </div>
+            <div class="fhint">Native Linux builds can run with System instead.</div>
+          </div>
+          <div class="fgroup">
+            <label class="flabel">Launch arguments <span class="opt">optional</span></label>
+            <input class="input mono" placeholder="--windowed -novid">
+          </div>
+        </div>
+
+        <div class="artside">
+          <div class="artpreview"><img src="assets/helldivers.jpg" alt=""></div>
+          <div class="artmeta">Steam · appid 553850</div>
+          <button class="browse" data-pick="folder">
+            <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+            Change artwork
+          </button>
+          <div class="togglerow2"><span>Fetch from Steam</span><div class="switch on"></div></div>
+          <div class="fhint" style="margin-top:2px">Portrait, capsule and icon are cached on the host.</div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn-ghost" id="cancelAdd">Cancel</button>
+        <button class="btn-fill" id="confirmAdd" data-sfx="notify">Add game</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="pickModal" hidden>
+    <div class="dialog picker">
+      <h2>Choose game folder</h2>
+      <div class="crumb">
+        <b>/</b><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+        <b>home</b><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+        <b>void</b><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+        <b>Games</b><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+        <span>HELLDIVERS 2</span>
+      </div>
+      <div class="pbody">
+        <div class="places">
+          <div class="place"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>Home</div>
+          <div class="place on"><svg viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>Games</div>
+          <div class="place"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>Downloads</div>
+          <div class="place"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>Documents</div>
+          <div class="place"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Recent</div>
+        </div>
+        <div class="files">
+          <div class="frow"><svg viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>..</div>
+          <div class="frow"><svg viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>HELLDIVERS 2<span class="sz">folder</span></div>
+          <div class="frow"><svg viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>Baldur's Gate 3<span class="sz">folder</span></div>
+          <div class="frow sel"><svg viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>Cyberpunk 2077<span class="sz">folder</span></div>
+          <div class="frow"><svg viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>Elden Ring<span class="sz">folder</span></div>
+          <div class="frow"><svg viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M15 2v5h5"/></svg>run.sh<span class="sz">1.2 KB</span></div>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn-ghost" id="cancelPick">Cancel</button>
+        <button class="btn-fill" id="confirmPick">Select folder</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="runnerModal" hidden>
+    <div class="dialog">
+      <h2>Download runner</h2>
+      <div class="lead">Downloads land in your runners folder and can be shared by every game.</div>
+
+      <div class="fgroup">
+        <label class="flabel">Build</label>
+        <div class="seg"><button class="on">Proton</button><button>Wine</button></div>
+      </div>
+      <div class="fgroup">
+        <label class="flabel">Source</label>
+        <button class="select" style="width:100%;height:50px;justify-content:space-between">
+          GE-Proton · GitHub
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+      </div>
+      <div class="fgroup">
+        <label class="flabel">Version</label>
+        <button class="select" style="width:100%;height:50px;justify-content:space-between">
+          GE-Proton9-20 · latest
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+      </div>
+      <div class="fgroup">
+        <label class="flabel">Install to</label>
+        <div class="inputrow">
+          <input class="input mono" value="~/.local/share/linux-play/runners">
+          <button class="browse" data-pick="folder">
+            <svg viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg>
+            Browse
+          </button>
+        </div>
+      </div>
+      <div class="fhint">
+        <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+        About 468 MB · verified against the release checksum.
+      </div>
+
+      <div class="actions">
+        <button class="btn-ghost" id="cancelRunner">Cancel</button>
+        <button class="btn-fill" id="confirmRunner" data-sfx="notify">Download</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="launch" id="launch" hidden aria-live="polite">
+    <div class="launch-art" id="launchArt"></div>
+    <div class="launch-veil"></div>
+
+    <div class="launch-body">
+      <div class="launch-brand">Linux Play</div>
+      <div class="launch-title" id="launchTitle">Cyberpunk 2077</div>
+      <div class="launch-rule"></div>
+      <div class="launch-status" id="launchStatus">Preparing runner</div>
+    </div>
+
+    <div class="launch-hint">Press any button to cancel</div>
+    <div class="launch-progress"><i></i></div>
+
+    <div class="launch-end">
+      <b id="launchEnd">Streaming to Pixel 8</b>
+      <span>Tap to return to the library</span>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <div class="chevron" id="chevron">
+    <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+  </div>
+  <div class="pill">
+    <svg viewBox="0 0 24 24"><path d="M8 9h8a4 4 0 0 1 4 4v.6a2.5 2.5 0 0 1-4.2 1.8L14.4 13H9.6l-1.4 2.4A2.5 2.5 0 0 1 4 13.6V13a4 4 0 0 1 4-4z"/></svg>
+  </div>
+</div>
+
+<script>
+  const GAMES = [
+    { t:"HELLDIVERS 2",       a:"assets/helldivers.jpg", h:"assets/hero-553850.jpg" },
+    { t:"Grand Theft Auto V", a:"assets/gtav.jpg",       h:"assets/hero-271590.jpg" },
+    { t:"Cyberpunk 2077",     a:"assets/cyberpunk.jpg",  h:"assets/hero-1091500.jpg", sel:true },
+    { t:"Baldur's Gate 3",    a:"assets/bg3.jpg",        h:"assets/hero-1086940.jpg" },
+    { t:"Elden Ring",         a:"assets/eldenring.jpg",  h:"assets/hero-1245620.jpg" },
+    { t:"Hades",              a:"assets/hades.jpg",      h:"assets/hero-1145360.jpg" },
+  ];
+
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const row = document.getElementById("row");
+  const titleEl = document.getElementById("title");
+  const backdropMove = document.getElementById("backdropMove");
+  const launch = document.getElementById("launch");
+
+  /* ------------------------------ sound ------------------------------ */
+  const SFX = {
+    scroll: "assets/sfx/ps5-scroll.mp3",
+    select: "assets/sfx/ps5-selection-button.mp3",
+    back:   "assets/sfx/ps5-back-button.mp3",
+    notify: "assets/sfx/ps5-notification.mp3",
+    start:  "assets/sfx/ps5_start.mp3",
+  };
+  const sfxBase = {};
+  Object.entries(SFX).forEach(([k, src]) => {
+    const a = new Audio(src);
+    a.preload = "auto";
+    a.volume = .55;
+    sfxBase[k] = a;
+  });
+  function playSfx(k, vol) {
+    const base = sfxBase[k];
+    if (!base) return;
+    const a = base.cloneNode(true);
+    a.volume = vol ?? base.volume;
+    a.play().catch(() => {});
+  }
+
+  /* one key-art layer per game, crossfaded on selection */
+  GAMES.forEach(g => {
+    const w = document.createElement("div");
+    w.className = "wash";
+    w.style.backgroundImage = `url("${g.h}")`;
+    backdropMove.appendChild(w);
+  });
+  const washes = [...backdropMove.children];
+
+  let current = Math.max(0, GAMES.findIndex(g => g.sel));
+  let suppressClick = 0;
+
+  const tiles = GAMES.map((g, i) => {
+    const el = document.createElement("div");
+    el.className = "tile";
+    el.dataset.i = i;
+    el.style.setProperty("--i", i);
+    const img = document.createElement("img");
+    img.src = g.a; img.alt = g.t;
+    el.appendChild(img);
+    el.addEventListener("click", () => {
+      if (performance.now() < suppressClick) return;
+      if (i === current) launchGame(i);
+      else selectGame(i, "select");
+    });
+    row.appendChild(el);
+    return el;
+  });
+
+  function center() {
+    let left = 0;
+    for (let j = 0; j < current; j++) left += 340 + 30;
+    row.style.transform = `translateX(${960 - (left + 215)}px)`;
+  }
+
+  function selectGame(i, sound) {
+    if (i === current && sound !== "boot") return;
+    current = i;
+    if (sound) playSfx(sound, sound === "scroll" ? .4 : .55);
+    tiles.forEach((el, j) => {
+      el.classList.toggle("sel", j === i);
+      if (j !== i) el.querySelector("img").style.transform = "";
+    });
+    washes.forEach((w, j) => w.classList.toggle("on", j === i));
+    titleEl.textContent = GAMES[i].t;
+    if (!reduce) titleEl.animate(
+      [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "translateY(0)" }],
+      { duration: 420, easing: "cubic-bezier(.22,1,.36,1)" }
+    );
+    center();
+  }
+
+  selectGame(current, "boot");
+
+  /* keyboard, wheel and drag all move one tile at a time */
+  function step(dir) {
+    const next = (current + dir + GAMES.length) % GAMES.length;
+    if (next !== current) selectGame(next, "scroll");
+  }
+
+  const addTile = document.createElement("div");
+  addTile.className = "tile add";
+  addTile.style.setProperty("--i", GAMES.length);
+  addTile.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Add game</span>';
+  row.appendChild(addTile);
+
+  /* --------------------------- game launch --------------------------- */
+  const launchArt = document.getElementById("launchArt");
+  const launchTitle = document.getElementById("launchTitle");
+  const launchStatus = document.getElementById("launchStatus");
+  const launchEnd = document.getElementById("launchEnd");
+  let launchTimers = [];
+  let launching = false;
+
+  function launchGame(i) {
+    if (launching) return;
+    launching = true;
+    const g = GAMES[i];
+    launchArt.style.backgroundImage = `url("${g.h}")`;
+    launchTitle.textContent = g.t;
+    launchStatus.textContent = "Preparing runner";
+    launchEnd.textContent = "Streaming to Pixel 8";
+    launch.hidden = false;
+    launch.classList.remove("on", "cut");
+    void launch.offsetWidth;
+    playSfx("start", .72);
+    requestAnimationFrame(() => launch.classList.add("on"));
+
+    launchTimers.push(setTimeout(() => launchStatus.textContent = "Starting game", reduce ? 260 : 1400));
+    launchTimers.push(setTimeout(() => launch.classList.add("cut"), reduce ? 700 : 3300));
+    launchTimers.push(setTimeout(() => closeLaunch(false), reduce ? 1500 : 5400));
+  }
+
+  function closeLaunch(withSound = true) {
+    if (launch.hidden) return;
+    launchTimers.forEach(clearTimeout);
+    launchTimers = [];
+    launch.classList.remove("on", "cut");
+    launch.hidden = true;
+    launching = false;
+    if (withSound) playSfx("back", .5);
+  }
+  launch.addEventListener("click", () => closeLaunch(true));
+
+  /* pointer, wheel and drag move the carousel one tile at a time */
+  const carousel = document.querySelector(".carousel");
+  let wheelAt = 0;
+  carousel.addEventListener("wheel", e => {
+    if (document.getElementById("view-library").hidden || !launch.hidden) return;
+    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (Math.abs(d) < 10) return;
+    e.preventDefault();
+    const now = performance.now();
+    if (now - wheelAt < 320) return;
+    wheelAt = now;
+    step(d > 0 ? 1 : -1);
+  }, { passive: false });
+
+  let downX = null;
+  carousel.addEventListener("pointerdown", e => {
+    if (e.button !== 0 || !launch.hidden) return;
+    downX = e.clientX;
+  });
+  addEventListener("pointermove", e => {
+    if (downX === null) return;
+    if (Math.abs(e.clientX - downX) > 12) carousel.classList.add("drag");
+  });
+  addEventListener("pointerup", e => {
+    if (downX === null) return;
+    const dx = e.clientX - downX;
+    downX = null;
+    carousel.classList.remove("drag");
+    if (Math.abs(dx) > 70) {
+      suppressClick = performance.now() + 320;
+      step(dx < 0 ? 1 : -1);
+    }
+  });
+
+  const addModal = document.getElementById("addModal");
+  const pickModal = document.getElementById("pickModal");
+  const openAdd = () => addModal.hidden = false;
+  const closeAdd = () => addModal.hidden = true;
+  addTile.addEventListener("click", openAdd);
+  document.getElementById("addBtn").addEventListener("click", openAdd);
+  document.getElementById("cancelAdd").addEventListener("click", closeAdd);
+  document.getElementById("confirmAdd").addEventListener("click", () => { closeAdd(); toast("HELLDIVERS 2 added to your library"); });
+  addModal.addEventListener("click", e => { if (e.target === addModal) closeAdd(); });
+
+  document.querySelectorAll("[data-pick]").forEach(b =>
+    b.addEventListener("click", () => pickModal.hidden = false));
+  document.getElementById("cancelPick").addEventListener("click", () => pickModal.hidden = true);
+  document.getElementById("confirmPick").addEventListener("click", () => pickModal.hidden = true);
+  pickModal.addEventListener("click", e => { if (e.target === pickModal) pickModal.hidden = true; });
+
+  const runnerModal = document.getElementById("runnerModal");
+  const openRunner = () => runnerModal.hidden = false;
+  document.getElementById("downloadRunner").addEventListener("click", openRunner);
+  document.getElementById("manageRuntimes").addEventListener("click", () => { closeAdd(); show("runtimes"); });
+  document.getElementById("cancelRunner").addEventListener("click", () => runnerModal.hidden = true);
+  document.getElementById("confirmRunner").addEventListener("click", () => {
+    runnerModal.hidden = true;
+    toast("Downloading GE-Proton9-20 · 468 MB");
+  });
+  runnerModal.addEventListener("click", e => { if (e.target === runnerModal) runnerModal.hidden = true; });
+
+  addEventListener("resize", center);
+
+  let keyAt = 0;
+  addEventListener("keydown", e => {
+    if (e.key === "Escape" && !launch.hidden) { closeLaunch(true); return; }
+    if (document.getElementById("view-library").hidden) return;
+    if (!addModal.hidden || !pickModal.hidden || !runnerModal.hidden || !launch.hidden) return;
+
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      if (!e.repeat) launchGame(current);
+      return;
+    }
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    const now = performance.now();
+    if (now - keyAt < 90) return;
+    keyAt = now;
+    step(e.key === "ArrowRight" ? 1 : -1);
+  });
+
+  /* every click gets a sound unless a control already picked one */
+  document.addEventListener("click", e => {
+    if (e.target.closest(".tile[data-i]") || e.target.closest("#launch")) return;
+    const tagged = e.target.closest("[data-sfx]");
+    playSfx(tagged ? tagged.dataset.sfx : "back", tagged ? .62 : .42);
+  });
+
+  function tick() {
+    const n = new Date();
+    document.getElementById("clock").textContent =
+      String(n.getHours()).padStart(2, "0") + ":" + String(n.getMinutes()).padStart(2, "0");
+  }
+  tick(); setInterval(tick, 15000);
+
+  /* blurred monochrome ribbons */
+  const cv = document.getElementById("waves");
+  const ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height;
+  const bands = [
+    { y: 640, a: 130, len: 2100, sp: .10, th: 240, al: .16 },
+    { y: 820, a: 170, len: 1700, sp: -.14, th: 290, al: .13 },
+    { y: 520, a: 100, len: 2400, sp: .07, th: 170, al: .11 },
+    { y: 950, a: 140, len: 1900, sp: -.09, th: 330, al: .15 },
+  ];
+  function drawWaves(now) {
+    const t = now / 1000;
+    ctx.clearRect(0, 0, W, H);
+    bands.forEach((b, i) => {
+      const ph = t * b.sp + i * 1.9;
+      ctx.beginPath();
+      for (let x = 0; x <= W; x += 12) {
+        const y = b.y + Math.sin((x / b.len) * Math.PI * 2 + ph) * b.a;
+        x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      for (let x = W; x >= 0; x -= 12) {
+        const y = b.y + b.th + Math.sin((x / b.len) * Math.PI * 2 + ph + .7) * b.a * .75;
+        ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = `rgba(255,255,255,${b.al})`;
+      ctx.fill();
+    });
+    requestAnimationFrame(drawWaves);
+  }
+  drawWaves(0);
+
+  /* tabs */
+  const views = { library: "view-library", host: "view-host", runtimes: "view-runtimes", activity: "view-activity" };
+  function show(name) {
+    document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === name));
+    Object.entries(views).forEach(([k, id]) => document.getElementById(id).hidden = k !== name);
+    document.getElementById("chevron").hidden = name !== "library";
+    document.getElementById("backdrop").classList.toggle("off", name !== "library");
+  }
+  document.querySelectorAll(".tab").forEach(tab => tab.addEventListener("click", () => show(tab.dataset.tab)));
+
+  /* pair buttons */
+  const toastEl = document.getElementById("toast");
+  let toastTimer = 0;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("on"), 2400);
+  }
+
+  document.querySelectorAll(".pairbtn").forEach(b => b.addEventListener("click", () => {
+    const p = document.createElement("div");
+    p.className = "paired";
+    p.innerHTML = '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Paired';
+    b.replaceWith(p);
+    toast("Pair request sent to Pixel 8");
+  }));
+
+  /* toggles + segments (visual state only) */
+  document.querySelectorAll(".switch").forEach(s => s.addEventListener("click", () => s.classList.toggle("on")));
+  document.querySelectorAll(".seg").forEach(g => g.querySelectorAll("button").forEach(b =>
+    b.addEventListener("click", () => { g.querySelectorAll("button").forEach(x => x.classList.remove("on")); b.classList.add("on"); })));
+  document.getElementById("masterSwitch").addEventListener("click", () => {
+    const on = document.getElementById("masterSwitch").classList.contains("on");
+    document.getElementById("hostState").classList.toggle("on", on);
+    document.querySelector("#hostState span:last-child").textContent = on ? "Running" : "Stopped";
+  });
+
+  const want = new URLSearchParams(location.search).get("screen");
+  if (want === "host" || want === "runtimes" || want === "activity") show(want);
+  if (new URLSearchParams(location.search).get("modal") === "add") openAdd();
+  if (new URLSearchParams(location.search).get("picker") === "1") { openAdd(); pickModal.hidden = false; }
+  if (new URLSearchParams(location.search).get("modal") === "runner") openRunner();
+  if (new URLSearchParams(location.search).get("launch") === "1") {
+    setTimeout(() => launchGame(current), 650);
+  }
+
+  /* artwork follows the pointer, with a slow drift when idle */
+  let tx = 0, ty = 0, cx = 0, cy = 0;
+  addEventListener("pointermove", e => {
+    tx = (e.clientX / innerWidth - 0.5) * 2;
+    ty = (e.clientY / innerHeight - 0.5) * 2;
+  });
+  function motion(t) {
+    const s = t / 1000;
+    cx += (tx - cx) * 0.055;
+    cy += (ty - cy) * 0.055;
+    const dx = cx * -30 + Math.sin(s * 0.16) * 9;
+    const dy = cy * -20 + Math.cos(s * 0.12) * 6;
+    backdropMove.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(1.07)`;
+    const img = row.querySelector(".tile.sel img");
+    if (img) img.style.transform =
+      `perspective(1400px) rotateY(${(cx * 2.8).toFixed(2)}deg) rotateX(${(-cy * 2).toFixed(2)}deg) scale(1.045)`;
+    if (!reduce) requestAnimationFrame(motion);
+  }
+  requestAnimationFrame(motion);
+</script>
+</body>
+</html>

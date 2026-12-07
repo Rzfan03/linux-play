@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Linux Play — Host UI</title>
+<style>
+  /* ==========================================================================
+     Linux Play host UI — referensi PS5 home screen, palet monochrome.
+     Biru PS5 (#0070d1) dipetakan 1:1 -> hitam tinta (#121212).
+     ========================================================================== */
+  :root{
+    --ink:#121212;
+    --ink-2:#3d3d3d;
+    --muted:#8a8a8a;
+    --muted-2:#b9b9b9;
+    --panel:#f4f5f6;
+    --hair:rgba(18,18,18,.08);
+    --radius-tile:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1280px;height:800px;overflow:hidden}
+  body{
+    font-family:"Noto Sans","DejaVu Sans",sans-serif;
+    color:var(--ink);
+    background:#0b0b0b;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  .screen{
+    position:relative;width:1280px;height:800px;overflow:hidden;
+    background:linear-gradient(178deg,#f7f8f9 0%,#f1f2f4 55%,#e9ebed 100%);
+    isolation:isolate;
+    display:flex;flex-direction:column;
+  }
+
+  /* Wash: artwork terpilih, blur + pucat — persis pola wallpaper PS5 di foto */
+  .wash{
+    position:absolute;inset:-8% -4% -18% -4%;z-index:0;
+    background-size:cover;background-position:center 30%;
+    filter:blur(46px) saturate(.35);
+    opacity:.5;
+  }
+  .wash-veil{position:absolute;inset:0;z-index:1;
+    background:
+      linear-gradient(180deg,rgba(247,248,249,.96) 0%,rgba(247,248,249,.90) 30%,rgba(245,246,248,.62) 58%,rgba(240,242,244,.80) 100%);
+  }
+
+  /* ---------------- top bar ---------------- */
+  .topbar{
+    position:relative;z-index:3;
+    display:flex;align-items:center;justify-content:space-between;
+    padding:34px 44px 0;
+  }
+  .profile{display:flex;align-items:center;gap:12px}
+  .avatar{
+    position:relative;width:40px;height:40px;border-radius:10px;
+    background:linear-gradient(160deg,#2a2a2a,#0d0d0d);
+    color:#fff;font-weight:700;font-size:17px;
+    display:grid;place-items:center;
+    box-shadow:0 1px 2px rgba(0,0,0,.18);
+  }
+  .avatar .badge{
+    position:absolute;right:-3px;bottom:-3px;width:12px;height:12px;border-radius:50%;
+    background:#141414;border:2.5px solid #f5f6f7;
+  }
+  .who{line-height:1.25}
+  .who .name{font-size:13.5px;font-weight:600;letter-spacing:-.01em}
+  .who .status{font-size:10.5px;color:var(--muted);margin-top:1px}
+
+  .actions{display:flex;align-items:center;gap:26px;color:var(--ink-2)}
+  .actions svg{width:21px;height:21px;display:block;opacity:.82}
+  .clock{font-size:13.5px;font-weight:600;margin-left:8px;letter-spacing:.01em;color:var(--ink)}
+
+  /* ---------------- tabs ---------------- */
+  .tabs{
+    position:relative;z-index:3;
+    display:flex;align-items:baseline;gap:30px;
+    padding:30px 44px 0;
+  }
+  .tab{font-size:19px;font-weight:500;color:var(--muted);letter-spacing:-.015em}
+  .tab.active{color:var(--ink);font-weight:700}
+
+  /* ---------------- My Games ---------------- */
+  .content{position:relative;z-index:2;flex:1;display:flex;flex-direction:column;min-height:0}
+  .carousel{
+    margin-top:52px;height:392px;
+    display:flex;align-items:center;overflow:hidden;
+    padding-left:0;
+  }
+  .tiles{display:flex;align-items:center;gap:22px;transform:translateX(-149px)}
+  .tile{
+    position:relative;flex:none;width:250px;height:375px;border-radius:var(--radius-tile);
+    overflow:hidden;background:#dcdcdc;
+    box-shadow:0 10px 26px rgba(18,18,18,.13),0 1px 0 rgba(255,255,255,.5) inset;
+    transition:transform .18s ease;
+  }
+  .tile img{width:100%;height:100%;object-fit:cover;display:block}
+  .tile.sel{
+    width:250px;height:375px;
+    outline:3px solid #111;outline-offset:3px;border-radius:16px;
+  }
+  .tile.sel::after{
+    content:"";position:absolute;inset:0;border-radius:16px;
+    box-shadow:0 26px 54px rgba(18,18,18,.28) inset;
+  }
+
+  /* judul sejajar tepi kiri tile terpilih (x=395) */
+  .title-row{margin-top:26px;padding-left:395px}
+  .game-title{font-size:31px;font-weight:700;letter-spacing:-.025em;color:var(--ink)}
+  .game-sub{margin-top:8px;font-size:12px;color:var(--muted);display:flex;gap:10px;align-items:center}
+  .dot{width:3px;height:3px;border-radius:50%;background:var(--muted-2)}
+
+  /* ---------------- What's new grid ---------------- */
+  .grid{
+    margin-top:38px;padding:0 44px;
+    display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:206px 206px;
+    gap:14px;
+  }
+  .card{position:relative;border-radius:12px;overflow:hidden;background:#e2e2e2;
+    box-shadow:0 8px 20px rgba(18,18,18,.10)}
+  .card img{width:100%;height:100%;object-fit:cover;display:block}
+  .card.tall{grid-row:span 2}
+  .card.span2{grid-column:span 2}
+  .card .label{
+    position:absolute;left:14px;top:12px;font-size:9.5px;font-weight:700;
+    letter-spacing:.14em;text-transform:uppercase;color:#fff;
+    text-shadow:0 1px 6px rgba(0,0,0,.55);
+  }
+  .card.promo{
+    background:linear-gradient(160deg,#232323,#0c0c0c);color:#f2f2f2;
+    display:flex;flex-direction:column;justify-content:flex-end;gap:6px;padding:16px;
+  }
+  .card.promo .num{font-size:34px;font-weight:800;line-height:1;letter-spacing:-.03em}
+  .card.promo .cap{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#c9c9c9}
+  .card.promo .brand{font-size:10px;font-weight:600;color:#eaeaea;margin-top:auto}
+
+  /* ---------------- bottom chrome ---------------- */
+  .chevron{position:absolute;left:50%;transform:translateX(-50%);bottom:64px;z-index:4;
+    color:var(--ink);opacity:.5}
+  .chevron svg{width:26px;height:26px}
+  .pill{position:absolute;right:34px;bottom:26px;z-index:4;
+    display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:9px;
+    background:rgba(255,255,255,.72);border:1px solid var(--hair);
+    backdrop-filter:blur(6px);color:var(--ink-2);font-size:10px;font-weight:600;letter-spacing:.02em}
+  .pill svg{width:14px;height:14px}
+</style>
+</head>
+<body>
+<div class="screen" id="screen">
+  <div class="wash" id="wash"></div>
+  <div class="wash-veil"></div>
+
+  <header class="topbar">
+    <div class="profile">
+      <div class="avatar">L<span class="badge"></span></div>
+      <div class="who">
+        <div class="name">linuxplayer</div>
+        <div class="status">Online — Linux Play Host</div>
+      </div>
+    </div>
+    <div class="actions">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3a5 5 0 0 1 5 5c0 3 .9 4.6 1.9 6H5.1C6.1 12.6 7 11 7 8a5 5 0 0 1 5-5zm-2.2 13.3a2.3 2.3 0 0 0 4.4 0H9.8z"/></svg>
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4.5 4h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9.2l-4.6 3.6V16H4.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/></svg>
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 3h10v5a5 5 0 0 1-10 0V3zM4 4h3v2H5.6A1.6 1.6 0 0 0 7 8.4V10a4 4 0 0 1-3-3V4zm16 0v3a4 4 0 0 1-3 3V8.4A1.6 1.6 0 0 0 18.4 6H17V4h3zM11 13h2v3h-2v-3zM8 18h8v3H8v-3z"/></svg>
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3a9 9 0 0 1 9 9v4h-3v-4a6 6 0 0 0-12 0v4H3v-4a9 9 0 0 1 9-9zM2 12h4v7H2v-7zm16 0h4v7h-4v-7z"/></svg>
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 7h10a6 6 0 0 1 6 6v1.5A3.5 3.5 0 0 1 17.8 18L16 14.5H8L6.2 18A3.5 3.5 0 0 1 1 14.5V13a6 6 0 0 1 6-6z"/></svg>
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 8h14l1 12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1L5 8zm7-5a3.5 3.5 0 0 1 3.5 3.5h-7A3.5 3.5 0 0 1 12 3z"/></svg>
+      <svg viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zm0 3a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11z"/><path d="M11 2.2h2v8.3h-2z"/></svg>
+      <div class="clock">09:45</div>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <div class="tab active" data-tab="games">My Games</div>
+    <div class="tab" data-tab="new">What's new</div>
+    <div class="tab">Media</div>
+    <div class="tab">Store</div>
+  </nav>
+
+  <main class="content">
+    <!-- ============ My Games ============ -->
+    <section id="view-games">
+      <div class="carousel">
+        <div class="tiles" id="tiles"></div>
+      </div>
+      <div class="title-row">
+        <div class="game-title" id="gameTitle">Cyberpunk 2077</div>
+        <div class="game-sub">
+          <span>Cyberpunk 2077</span><span class="dot"></span>
+          <span>Steam · appid 1091500</span><span class="dot"></span>
+          <span>Ready to stream</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ What's new ============ -->
+    <section id="view-new" hidden>
+      <div class="grid">
+        <div class="card tall">
+          <img src="assets/gtav.jpg" alt="">
+          <div class="label">Deluxe Upgrade</div>
+        </div>
+        <div class="card"><img src="assets/helldivers.jpg" alt=""><div class="label">Now on Linux</div></div>
+        <div class="card"><img src="assets/eldenring.jpg" alt=""><div class="label">Update</div></div>
+        <div class="card promo">
+          <div class="cap">Linux Play+</div>
+          <div class="num">1</div>
+          <div class="cap">Month</div>
+          <div class="brand">LAN streaming · 0 extra fee</div>
+        </div>
+        <div class="card span2"><img src="assets/cyberpunk.jpg" alt=""><div class="label">Library</div></div>
+        <div class="card"><img src="assets/hades.jpg" alt=""><div class="label">Handheld ready</div></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="chevron">
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5.6 8.6L12 15l6.4-6.4 1.4 1.4L12 17.8 4.2 10z"/></svg>
+  </div>
+  <div class="pill">
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 7h10a6 6 0 0 1 6 6v1.5A3.5 3.5 0 0 1 17.8 18L16 14.5H8L6.2 18A3.5 3.5 0 0 1 1 14.5V13a6 6 0 0 1 6-6z"/></svg>
+    <span>LINUX PLAY</span>
+  </div>
+</div>
+
+<script>
+  /* Data contoh — di app nyata ini datang dari engine (library.json). */
+  const GAMES = [
+    { title: "HELLDIVERS 2",   art: "assets/helldivers.jpg", appid: 553850 },
+    { title: "Grand Theft Auto V", art: "assets/gtav.jpg",   appid: 271590 },
+    { title: "Cyberpunk 2077", art: "assets/cyberpunk.jpg",  appid: 1091500, sel: true },
+    { title: "Baldur's Gate 3",art: "assets/bg3.jpg",        appid: 1086940 },
+    { title: "Elden Ring",     art: "assets/eldenring.jpg",  appid: 1245620 },
+  ];
+
+  const params = new URLSearchParams(location.search);
+  const screen = params.get("screen") || "games";
+  const mono = params.get("art") === "mono";   // varian: artwork monochrome
+  const big = params.get("big") === "1";       // varian: tile terpilih lebih besar
+
+  const tiles = document.getElementById("tiles");
+  GAMES.forEach(g => {
+    const el = document.createElement("div");
+    el.className = "tile" + (g.sel ? " sel" : "");
+    const img = document.createElement("img");
+    img.src = g.art;
+    if (mono) img.style.filter = "grayscale(1) contrast(1.05)";
+    el.appendChild(img);
+    tiles.appendChild(el);
+  });
+  if (big) {
+    const sel = tiles.querySelector(".tile.sel");
+    sel.style.width = "286px"; sel.style.height = "429px";
+  }
+
+  const selected = GAMES.find(g => g.sel);
+  document.getElementById("gameTitle").textContent = selected.title;
+  document.getElementById("wash").style.backgroundImage = `url("${selected.art}")`;
+
+  if (screen === "new") {
+    document.getElementById("view-games").hidden = true;
+    document.getElementById("view-new").hidden = false;
+    document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === "new"));
+    document.getElementById("wash").style.backgroundImage = `url("assets/eldenring.jpg")`;
+    if (mono) document.querySelectorAll(".grid img").forEach(i => i.style.filter = "grayscale(1) contrast(1.05)");
+  }
+</script>
+</body>
+</html>

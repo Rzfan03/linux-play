@@ -1,0 +1,12 @@
+# Rust
+target/
+*.log
+
+# Node / client web
+client/node_modules/
+client/dist/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

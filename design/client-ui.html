@@ -1,0 +1,903 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Linux Play — Client</title>
+<style>
+/* ============================================================================
+   Linux Play client — Android (Capacitor + SolidJS). Monochrome, cinematic.
+   Portrait: connect, library, detail. Landscape: stream + controller editor.
+   Motion: pointer parallax, slow artwork drift, selection crossfade.
+   ========================================================================== */
+:root{
+  --bg:#050506;
+  --screen:#0a0a0c;
+  --surface:#141418;
+  --surface2:#1c1c21;
+  --ink:#f4f4f6;
+  --ink-2:#c9c9cf;
+  --muted:#8a8a91;
+  --dim:#5a5a61;
+  --hair:rgba(255,255,255,.10);
+  --hair2:rgba(255,255,255,.18);
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none !important}
+html,body{background:var(--bg);color:var(--ink)}
+html{color-scheme:dark}
+body{
+  font-family:"Noto Sans","Helvetica Neue",sans-serif;
+  font-weight:600;
+  -webkit-font-smoothing:antialiased;
+  padding:56px 64px 80px;
+  width:1920px;
+}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+img{display:block}
+
+/* board ------------------------------------------------------------------ */
+h2.sec{display:flex;align-items:baseline;justify-content:space-between;
+  font-size:14px;font-weight:600;color:var(--dim);margin:0 2px 16px}
+h2.sec span{font-family:"Noto Sans Mono",monospace;font-size:11.5px;color:#414147;font-weight:500}
+.row{display:grid;grid-template-columns:repeat(4,390px);justify-content:space-between;align-items:start}
+.landrow{display:grid;grid-template-columns:repeat(2,844px);justify-content:space-between;align-items:start;margin-top:56px}
+
+/* icons ------------------------------------------------------------------ */
+.i{width:18px;height:18px;flex:none;filter:invert(1);opacity:.72}
+.i.sm{width:16px;height:16px}
+
+/* phone shell ------------------------------------------------------------ */
+.phone{
+  position:relative;width:390px;height:844px;border-radius:46px;overflow:hidden;
+  background:var(--screen);
+  box-shadow:0 34px 90px rgba(0,0,0,.62), 0 0 0 9px #101013, 0 0 0 10px #26262b;
+  animation:rise .8s var(--ease) both;animation-delay:var(--d,0s);
+  --dx:0px;--dy:0px;--tx:0deg;--ty:0deg;
+}
+.phone.land{width:844px;height:390px;border-radius:34px;
+  box-shadow:0 34px 90px rgba(0,0,0,.62), 0 0 0 8px #101013, 0 0 0 9px #26262b}
+@keyframes rise{from{opacity:0;transform:translateY(18px) scale(.995)}to{opacity:1;transform:none}}
+
+.island{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:104px;height:26px;
+  border-radius:14px;background:#000;z-index:20}
+.statusbar{height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;
+  font-size:12px;font-weight:600;color:var(--ink-2);position:relative;z-index:10;
+  font-variant-numeric:tabular-nums}
+.statusbar .side{display:flex;align-items:center;gap:6px}
+
+/* shared moving artwork --------------------------------------------------- */
+.hero-move{position:absolute;inset:-24px;transform:translate3d(var(--dx),var(--dy),0) scale(1.07);
+  will-change:transform}
+.hero-move img{width:100%;height:100%;object-fit:cover;display:block}
+
+/* ============================== CONNECT ================================== */
+.connect-bg{position:absolute;inset:0;z-index:0;overflow:hidden}
+.connect-bg img{filter:blur(30px) saturate(.5) brightness(.55);opacity:.5}
+.connect-bg::after{content:"";position:absolute;inset:0;
+  background:
+    radial-gradient(90% 55% at 50% 20%,rgba(8,8,10,.15) 0%,rgba(8,8,10,.72) 62%,#08080a 100%),
+    linear-gradient(180deg,rgba(8,8,10,.35) 0%,rgba(8,8,10,.15) 40%,#08080a 88%)}
+.pbody{position:relative;z-index:2;padding:0 20px}
+.phead{display:flex;align-items:center;justify-content:space-between;height:40px;margin-top:2px}
+.mark{display:flex;align-items:center;gap:10px}
+.mark .lp{width:34px;height:34px;border-radius:9px;background:var(--ink);color:#0a0a0c;
+  display:grid;place-items:center;font-size:12px;font-weight:700;letter-spacing:.02em}
+.mark b{font-size:16px;font-weight:700}
+.iconbtn{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;
+  border:1px solid var(--hair);background:rgba(12,12,15,.35);flex:none;
+  transition:background-color .16s var(--ease),border-color .16s var(--ease),transform .16s var(--ease)}
+.iconbtn:hover{background:rgba(255,255,255,.06);border-color:var(--hair2)}
+.iconbtn:active{transform:scale(.94)}
+
+.title{font-size:30px;line-height:1.12;font-weight:700;letter-spacing:-.02em;margin-top:30px;text-wrap:balance}
+.lead{font-size:13px;color:var(--muted);margin-top:9px;line-height:1.5;max-width:300px}
+
+.hostcard{margin-top:28px;background:rgba(20,20,24,.82);border:1px solid var(--hair);border-radius:18px;padding:16px}
+.hostrow{display:flex;align-items:center;gap:13px}
+.hicon{width:42px;height:42px;border-radius:12px;background:var(--surface2);display:grid;place-items:center;flex:none}
+.hicon .i{width:20px;height:20px;opacity:.85}
+.hostrow .who{flex:1;min-width:0}
+.hostrow .who b{display:block;font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hostrow .who span{display:block;font-family:"Noto Sans Mono",monospace;font-size:10.5px;color:var(--muted);
+  margin-top:3px;font-variant-numeric:tabular-nums}
+.pill{height:34px;padding:0 15px;border-radius:10px;border:0;background:var(--ink);color:#0a0a0c;
+  font-size:12.5px;font-weight:700;flex:none;
+  transition:transform .16s var(--ease),background-color .16s var(--ease)}
+.pill:hover{background:#fff}
+.pill:active{transform:scale(.96)}
+
+.divider{display:flex;align-items:center;gap:12px;margin:28px 0 16px;font-size:11.5px;color:var(--dim)}
+.divider::before,.divider::after{content:"";height:1px;flex:1;background:var(--hair)}
+.codeboxes{display:flex;gap:8px}
+.codebox{position:relative;flex:1;height:56px;border-radius:11px;background:rgba(20,20,24,.8);
+  border:1px solid var(--hair);display:flex;align-items:center;justify-content:center;gap:2px;
+  font-family:"Noto Sans Mono",monospace;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+.codebox.focus{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.caret{width:1.5px;height:22px;background:var(--ink);animation:caret 1.1s steps(1) infinite}
+@keyframes caret{0%,55%{opacity:1}56%,100%{opacity:0}}
+
+.bigbtn{margin-top:16px;width:100%;height:52px;border-radius:13px;border:0;background:var(--ink);
+  color:#0a0a0c;font-size:14.5px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:9px;
+  transition:transform .16s var(--ease),background-color .16s var(--ease)}
+.bigbtn:hover{background:#fff}
+.bigbtn:active{transform:scale(.985)}
+.bigbtn .i{filter:none;opacity:.9;width:17px;height:17px}
+.footnote{margin-top:18px;font-size:11.5px;line-height:1.55;color:var(--dim);max-width:320px}
+
+/* pairing sheet ----------------------------------------------------------- */
+.modal{position:absolute;inset:0;z-index:30;background:rgba(3,3,5,.55);
+  backdrop-filter:blur(7px);display:flex;align-items:center;justify-content:center;padding:24px}
+.sheet{width:100%;background:#17171b;border:1px solid var(--hair2);border-radius:24px;padding:24px 22px;
+  box-shadow:0 30px 80px rgba(0,0,0,.6);animation:sheet .55s var(--ease) both;animation-delay:.28s}
+@keyframes sheet{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
+.sheet .ic{width:46px;height:46px;border-radius:14px;background:var(--surface2);display:grid;place-items:center;margin-bottom:14px}
+.sheet .ic .i{width:22px;height:22px;opacity:.9}
+.sheet h3{font-size:19px;font-weight:700;letter-spacing:-.01em}
+.sheet p{font-size:12.5px;line-height:1.55;color:var(--muted);margin-top:8px}
+.sheet p b{color:var(--ink-2)}
+.kv{display:flex;justify-content:space-between;gap:12px;margin-top:14px;padding-top:13px;border-top:1px solid var(--hair);
+  font-family:"Noto Sans Mono",monospace;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.kv b{color:var(--ink-2);font-weight:600}
+.acts{display:flex;gap:10px;margin-top:20px}
+.acts button{flex:1;height:46px;border-radius:12px;font-size:13.5px;font-weight:700;
+  transition:transform .16s var(--ease),background-color .16s var(--ease),border-color .16s var(--ease)}
+.acts button:active{transform:scale(.97)}
+.deny{background:transparent;border:1px solid var(--hair2);color:var(--ink-2)}
+.deny:hover{background:rgba(255,255,255,.06)}
+.allow{background:var(--ink);border:0;color:#0a0a0c}
+.allow:hover{background:#fff}
+.toast{position:absolute;left:24px;right:24px;bottom:30px;z-index:35;height:48px;border-radius:13px;
+  background:rgba(26,26,31,.96);border:1px solid var(--hair2);display:flex;align-items:center;gap:10px;
+  padding:0 16px;font-size:12.5px;color:var(--ink-2);
+  box-shadow:0 18px 40px rgba(0,0,0,.5);animation:sheet .5s var(--ease) both}
+.toast .i{width:16px;height:16px;opacity:1}
+.toast[hidden]{display:none}
+
+/* ============================== LIBRARY ================================= */
+.libhero{position:absolute;inset:0;z-index:0;overflow:hidden;background:#0a0a0c}
+.libhero .hero-layer{position:absolute;inset:0;background-size:cover;background-position:center;
+  opacity:0;transition:opacity .9s var(--ease)}
+.libhero .hero-layer.on{opacity:1}
+.libhero::after{content:"";position:absolute;inset:0;
+  background:linear-gradient(180deg,rgba(8,8,10,.70) 0%,rgba(8,8,10,.06) 26%,
+    rgba(8,8,10,.30) 54%,rgba(8,8,10,.88) 76%,#08080a 92%)}
+.libwrap{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;padding:0 20px 96px}
+.libhead{display:flex;align-items:flex-end;justify-content:space-between;margin-top:10px}
+.libhead h1{font-size:30px;font-weight:700;letter-spacing:-.02em;line-height:1}
+.libhead .count{display:block;font-family:"Noto Sans Mono",monospace;font-size:10.5px;color:var(--muted);
+  margin-top:6px;font-variant-numeric:tabular-nums}
+.hostline{display:flex;align-items:center;gap:7px;margin-top:14px;font-family:"Noto Sans Mono",monospace;
+  font-size:10.5px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.led{width:6px;height:6px;border-radius:50%;background:var(--ink);flex:none;position:relative}
+.led::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:1px solid rgba(255,255,255,.3);
+  animation:live 2.6s var(--ease) infinite}
+@keyframes live{0%{opacity:.7;transform:scale(.7)}70%,100%{opacity:0;transform:scale(1.5)}}
+.hostline .ms{margin-left:auto;color:var(--muted)}
+
+.libgap{flex:1}
+.libinfo{padding-bottom:12px}
+.libinfo b{display:block;font-size:23px;font-weight:700;letter-spacing:-.02em;line-height:1.15;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.libinfo span{display:block;font-family:"Noto Sans Mono",monospace;font-size:10.5px;color:var(--muted);
+  margin-top:6px;font-variant-numeric:tabular-nums}
+.carousel{display:flex;gap:10px;padding:26px 2px 16px;position:relative;
+  overflow-x:auto;overflow-y:hidden;scroll-behavior:smooth;scrollbar-width:none;overscroll-behavior-x:contain}
+.carousel::-webkit-scrollbar{display:none}
+.gtile{background:none;border:0;padding:0;width:84px;flex:none;border-radius:12px;
+  transition:transform .42s var(--ease),opacity .42s var(--ease),filter .42s var(--ease);
+  transform-origin:center bottom}
+.gtile .art{width:84px;height:112px;border-radius:12px;overflow:hidden;background:var(--surface);
+  box-shadow:0 8px 22px rgba(0,0,0,.45);filter:brightness(.58) saturate(.7);opacity:.78;
+  transition:filter .42s var(--ease),opacity .42s var(--ease),box-shadow .42s var(--ease)}
+.gtile .art img{width:100%;height:100%;object-fit:cover;transform:scale(1.01);
+  transition:transform .6s var(--ease)}
+.gtile.sel{transform:translateY(-8px) scale(1.1)}
+.gtile.sel .art{filter:none;opacity:1;
+  box-shadow:0 0 0 2px var(--ink), 0 14px 30px rgba(0,0,0,.55)}
+.gtile.sel .art img{transform:perspective(900px) rotateY(var(--tx)) rotateX(var(--ty)) scale(1.06)}
+.gtile:active{transform:translateY(-4px) scale(1.04)}
+.gtile.sel:active{transform:translateY(-8px) scale(1.07)}
+.gtile:hover .art{filter:brightness(.8) saturate(.9);opacity:.92}
+
+/* =============================== DETAIL ================================= */
+.detail-hero{position:absolute;inset:0;z-index:0;overflow:hidden}
+.detail-hero img{filter:brightness(.86);object-position:center 18%}
+.detail-hero::after{content:"";position:absolute;inset:0;
+  background:linear-gradient(180deg,rgba(6,6,8,.55) 0%,rgba(6,6,8,.06) 26%,
+    rgba(6,6,8,.55) 58%,rgba(8,8,10,.94) 84%,#08080a 96%)}
+.detail{position:relative;z-index:2;height:100%;display:flex;flex-direction:column;padding:0 20px 90px}
+.detail .top{display:flex;align-items:center;justify-content:space-between;margin-top:4px}
+.detail .top .iconbtn{background:rgba(10,10,12,.45)}
+.detail .body{margin-top:auto;transform:translate3d(var(--bdx,0px),var(--bdy,0px),0)}
+.detail .body h1{font-size:30px;line-height:1.1;font-weight:700;letter-spacing:-.02em}
+.detail .meta{display:flex;align-items:center;gap:8px;margin-top:9px;flex-wrap:wrap;
+  font-family:"Noto Sans Mono",monospace;font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.detail .meta i{width:3px;height:3px;border-radius:50%;background:var(--dim)}
+.rows{margin-top:18px;border-radius:16px;background:rgba(20,20,24,.78);border:1px solid var(--hair);
+  overflow:hidden;backdrop-filter:blur(10px)}
+.r{display:flex;align-items:center;gap:10px;height:48px;padding:0 14px;border-top:1px solid var(--hair);
+  font-size:12.5px;color:var(--ink-2);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;
+  transition:background-color .16s var(--ease)}
+.r:first-child{border-top:0}
+button.r:hover{background:rgba(255,255,255,.04)}
+.r .i{width:17px;height:17px;opacity:.66}
+.r .v{margin-left:auto;font-family:"Noto Sans Mono",monospace;font-size:10.5px;color:var(--muted);
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.r .chev{width:13px;height:13px;opacity:.45;margin-left:2px}
+.r .livev{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-family:"Noto Sans Mono",monospace;
+  font-size:10.5px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.r .livev .led{width:5px;height:5px}
+
+/* bottom nav -------------------------------------------------------------- */
+.nav{position:absolute;left:0;right:0;bottom:0;height:76px;border-top:1px solid var(--hair);
+  background:rgba(9,9,11,.92);backdrop-filter:blur(14px);
+  display:flex;align-items:center;justify-content:space-around;z-index:12;padding-bottom:6px}
+.nav a{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:9.5px;color:var(--dim);
+  text-decoration:none;min-width:72px}
+.nav .i{width:19px;height:19px;opacity:.5}
+.nav .on{color:var(--ink)}
+.nav .on .i{opacity:1}
+
+/* ============================ LANDSCAPE / HUD ============================ */
+.gamebg{position:absolute;inset:0;z-index:0;overflow:hidden;background:#08080a}
+.gamebg img{filter:brightness(.6) saturate(.9);object-position:center 38%}
+.gamebg::after{content:"";position:absolute;inset:0;
+  background:linear-gradient(180deg,rgba(5,5,8,.72),rgba(5,5,8,.16) 38%,rgba(5,5,8,.72))}
+.hud{position:absolute;left:0;right:0;top:0;height:46px;z-index:8;display:flex;align-items:center;gap:10px;
+  padding:0 12px;background:linear-gradient(180deg,rgba(5,5,8,.84),rgba(5,5,8,0))}
+.hud .back{width:30px;height:30px;border-radius:50%;border:1px solid var(--hair2);display:grid;place-items:center;
+  background:rgba(0,0,0,.28);flex:none;transition:background-color .16s var(--ease),transform .16s var(--ease)}
+.hud .back:hover{background:rgba(255,255,255,.08)}
+.hud .back:active{transform:scale(.94)}
+.hud .back .i{width:15px;height:15px;opacity:.9}
+.hud b{font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hud .spacer{flex:1}
+.chip{display:flex;align-items:center;gap:7px;padding:6px 11px;border-radius:8px;
+  background:rgba(10,10,12,.55);border:1px solid var(--hair);font-family:"Noto Sans Mono",monospace;
+  font-size:10px;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.chip .led{width:5px;height:5px}
+.hud .tool{width:30px;height:30px;border-radius:8px;border:1px solid var(--hair);display:grid;place-items:center;
+  background:rgba(10,10,12,.55);flex:none;transition:background-color .16s var(--ease),transform .16s var(--ease)}
+.hud .tool:hover{background:rgba(255,255,255,.08)}
+.hud .tool:active{transform:scale(.94)}
+.hud .tool .i{width:15px;height:15px;opacity:.8}
+.hud .sys{display:flex;align-items:center;gap:5px;margin-left:2px}
+.hud .sys .i{width:14px;height:14px;opacity:.62}
+
+/* controller -------------------------------------------------------------- */
+.ctl{position:absolute;inset:0;z-index:6;pointer-events:none}
+.ctl > *{pointer-events:auto}
+.cbtn{position:absolute;display:grid;place-items:center;border-radius:50%;
+  background:rgba(7,7,9,.42);border:1.5px solid rgba(255,255,255,.5);color:#fff;
+  font-size:12px;font-weight:700;backdrop-filter:blur(5px);
+  box-shadow:0 4px 12px rgba(0,0,0,.3);
+  transition:transform .12s var(--ease),background-color .12s var(--ease),border-color .12s var(--ease)}
+.cbtn:hover{background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.7)}
+.cbtn:active{transform:scale(.93);background:rgba(255,255,255,.2)}
+.dpad{position:absolute;width:126px;height:126px}
+.dpad .bar{position:absolute;background:rgba(7,7,9,.42);border:1.5px solid rgba(255,255,255,.48);
+  border-radius:10px;backdrop-filter:blur(5px)}
+.dpad .v{left:44px;top:0;width:38px;height:126px}
+.dpad .h{top:44px;left:0;width:126px;height:38px}
+.dpad .mid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:50%;
+  background:rgba(7,7,9,.58);border:1.5px solid rgba(255,255,255,.42)}
+.dpad i{position:absolute;width:0;height:0;border:6px solid transparent;left:50%;top:50%;transform:translate(-50%,-50%)}
+.dpad .up{top:12px;border-bottom-color:rgba(255,255,255,.62);border-top:0}
+.dpad .dn{top:auto;bottom:12px;border-top-color:rgba(255,255,255,.62);border-bottom:0}
+.dpad .lf{left:calc(50% - 52px);border-right-color:rgba(255,255,255,.62);border-left:0}
+.dpad .rg{left:calc(50% + 52px);border-left-color:rgba(255,255,255,.62);border-right:0}
+
+.abxy{position:absolute;width:150px;height:150px}
+.abxy .cbtn{width:46px;height:46px}
+.abxy .y{left:52px;top:0}
+.abxy .x{left:0;top:52px}
+.abxy .b{right:0;top:52px}
+.abxy .a{left:52px;bottom:0}
+.abxy .cbtn.sel{border-color:#fff;background:rgba(255,255,255,.18);box-shadow:0 0 0 3px rgba(255,255,255,.16)}
+
+.stick{position:absolute;width:82px;height:82px;border-radius:50%;background:rgba(7,7,9,.38);
+  border:1.5px solid rgba(255,255,255,.42);display:grid;place-items:center;backdrop-filter:blur(5px);
+  transition:transform .12s var(--ease),background-color .12s var(--ease)}
+.stick::after{content:"";width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.12);
+  border:1.5px solid rgba(255,255,255,.48)}
+.stick:active{transform:scale(.96);background:rgba(255,255,255,.08)}
+.shoulder{position:absolute;width:46px;height:28px;border-radius:8px;display:grid;place-items:center;
+  background:rgba(7,7,9,.44);border:1.5px solid rgba(255,255,255,.42);font-size:10px;font-weight:700;
+  color:#fff;letter-spacing:.03em;backdrop-filter:blur(5px);
+  transition:transform .12s var(--ease),background-color .12s var(--ease)}
+.shoulder:active{transform:scale(.94);background:rgba(255,255,255,.18)}
+.mini{position:absolute;width:30px;height:30px;border-radius:50%;background:rgba(7,7,9,.42);
+  border:1.5px solid rgba(255,255,255,.38);display:grid;place-items:center;
+  transition:transform .12s var(--ease),background-color .12s var(--ease)}
+.mini:active{transform:scale(.9);background:rgba(255,255,255,.18)}
+.mini .i{width:13px;height:13px;filter:none;opacity:.85}
+
+/* editor ------------------------------------------------------------------ */
+.handle{position:absolute;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid #0a0a0c;z-index:9}
+.selring{position:absolute;border:1.5px dashed rgba(255,255,255,.9);border-radius:50%;z-index:8}
+.panel{position:absolute;right:12px;top:52px;bottom:12px;width:244px;z-index:10;
+  background:rgba(19,19,23,.95);border:1px solid var(--hair2);border-radius:18px;padding:16px;
+  display:flex;flex-direction:column;backdrop-filter:blur(16px);
+  box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.panel h4{font-size:14px;font-weight:700}
+.panel .pnote{font-size:10.5px;color:var(--dim);margin-top:4px}
+.prow{margin-top:14px}
+.prow label{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;color:var(--muted)}
+.prow label b{color:var(--ink-2);font-family:"Noto Sans Mono",monospace;font-size:10.5px;font-weight:600;
+  font-variant-numeric:tabular-nums}
+.track{margin-top:8px;height:4px;border-radius:2px;background:rgba(255,255,255,.14);position:relative}
+.track i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--ink)}
+.track u{position:absolute;top:50%;width:12px;height:12px;border-radius:50%;background:var(--ink);
+  transform:translate(-50%,-50%)}
+.prow.rowspace{display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--ink-2)}
+.sw{width:38px;height:22px;border-radius:11px;background:var(--ink);position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;background:#0a0a0c}
+.bind{margin-top:14px;display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:9px;
+  background:var(--surface2);border:1px solid var(--hair);font-family:"Noto Sans Mono",monospace;
+  font-size:10.5px;color:var(--ink-2)}
+.bind span{margin-left:auto;font-family:"Noto Sans",sans-serif;font-size:10px;color:var(--muted)}
+.panel .sp{margin-top:auto}
+.panel .save{width:100%;height:38px;border-radius:9px;border:0;background:var(--ink);color:#0a0a0c;
+  font-size:12px;font-weight:700;transition:transform .16s var(--ease),background-color .16s var(--ease)}
+.panel .save:hover{background:#fff}
+.panel .save:active{transform:scale(.98)}
+.panel .add{width:100%;height:36px;border-radius:9px;border:1px solid var(--hair2);background:transparent;
+  color:var(--ink-2);font-size:11.5px;font-weight:600;margin-top:8px;
+  transition:background-color .16s var(--ease),border-color .16s var(--ease)}
+.panel .add:hover{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.26)}
+
+/* ============================== LAUNCH ================================== */
+.launchrow{display:flex;justify-content:center;gap:64px;align-items:flex-start}
+.launchphone{background:#050506}
+.launch-art{position:absolute;inset:-24px;overflow:hidden}
+.launch-art img{width:100%;height:100%;object-fit:cover;object-position:center 40%;
+  filter:blur(11px) brightness(.62) saturate(.9);transform:scale(1.1)}
+.launch-dim{position:absolute;inset:0;background:
+  radial-gradient(92% 56% at 50% 42%,rgba(5,5,6,0) 0%,rgba(5,5,6,.52) 68%,#050506 100%),
+  linear-gradient(180deg,rgba(5,5,6,.66) 0%,rgba(5,5,6,.10) 36%,rgba(5,5,6,.28) 62%,rgba(5,5,6,.92) 100%)}
+.lmotes{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.lmotes i{position:absolute;width:2px;height:2px;border-radius:50%;background:rgba(255,255,255,.5);
+  animation:floatUp linear infinite}
+@keyframes floatUp{
+  from{transform:translateY(26px);opacity:0}
+  12%{opacity:.85}
+  to{transform:translateY(-130px);opacity:0}}
+.launch-top-l{position:absolute;top:64px;left:22px;right:22px;z-index:3;display:flex;align-items:center;gap:9px;
+  font-size:12px;font-weight:700}
+.launch-top-l .lp{width:26px;height:26px;border-radius:7px;background:var(--ink);color:#0a0a0c;
+  display:grid;place-items:center;font-size:8.5px;font-weight:700}
+.launch-top-l .st{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:9px;color:var(--muted);
+  font-family:"Noto Sans Mono",monospace;font-weight:500}
+.launch-top-l .st i{width:5px;height:5px;border-radius:50%;background:var(--ink);animation:live 2.4s var(--ease) infinite}
+.launch-mid{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;text-align:center;padding:0 26px 12px}
+.launch-mid > *{animation:lIn .8s var(--ease) both}
+.launch-mid > :nth-child(2){animation-delay:.08s}
+.launch-mid > :nth-child(3){animation-delay:.18s}
+.launch-mid > :nth-child(4){animation-delay:.26s}
+@keyframes lIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.leyebrow{display:flex;align-items:center;gap:11px;font-size:8.5px;font-weight:600;letter-spacing:.36em;
+  text-transform:uppercase;color:rgba(255,255,255,.5)}
+.leyebrow::before,.leyebrow::after{content:"";width:26px;height:1px;background:rgba(255,255,255,.35)}
+.ltitle{font-size:29px;line-height:1.08;font-weight:700;letter-spacing:-.03em;text-transform:uppercase;
+  margin-top:12px;max-width:334px;text-wrap:balance;text-shadow:0 8px 30px rgba(0,0,0,.65)}
+.lstage{display:flex;align-items:center;gap:7px;font-size:10.5px;font-weight:600;
+  color:rgba(255,255,255,.62);margin-top:19px;min-height:16px}
+.lstage img{width:13px;height:13px;filter:invert(1);opacity:.7;animation:spin 2.2s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.lmeter{display:flex;align-items:center;gap:10px;width:212px;margin-top:12px}
+.ltrack{flex:1;height:2px;border-radius:2px;background:rgba(255,255,255,.15);overflow:hidden}
+.ltrack i{display:block;height:100%;border-radius:2px;background:#fff;box-shadow:0 0 10px rgba(255,255,255,.5)}
+.lmeter span{width:28px;text-align:right;font-family:"Noto Sans Mono",monospace;font-size:9.5px;
+  color:rgba(255,255,255,.7);font-variant-numeric:tabular-nums}
+.lfoot{position:absolute;left:22px;right:22px;bottom:44px;z-index:3;display:flex;justify-content:space-between;
+  font-family:"Noto Sans Mono",monospace;font-size:9px;color:rgba(255,255,255,.4)}
+.lfoot b{color:rgba(255,255,255,.7);font-weight:600}
+.lfoot .live{display:flex;align-items:center;gap:6px}
+.lfoot .live i{width:5px;height:5px;border-radius:50%;background:#fff;animation:live 2s var(--ease) infinite}
+.launchphone.ready .launch-art img{filter:blur(24px) brightness(.36) saturate(.7)}
+.launchphone.ready .ltitle{opacity:.9}
+.launch-overlay{position:absolute;inset:0;z-index:40;border-radius:inherit;overflow:hidden;background:#050506}
+.launch-overlay[hidden]{display:none}
+
+/* a11y ------------------------------------------------------------------- */
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:6px}
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.001ms !important;animation-delay:0ms !important;transition-duration:.001ms !important}
+  .hero-move{transform:none !important}
+  .detail .body{transform:none !important}
+}
+</style>
+</head>
+<body>
+
+<h2 class="sec">Portrait · Android phone <span>390 × 844 · pointer parallax + artwork drift</span></h2>
+<div class="row">
+
+  <!-- ============================== 1. CONNECT ============================== -->
+  <div class="phone" style="--d:0s">
+    <div class="island"></div>
+    <div class="connect-bg">
+      <div class="hero-move"><img src="assets/hero-553850.jpg" alt=""></div>
+    </div>
+    <div class="statusbar"><span>9:41</span><div class="side"><img class="i sm" src="icons/wifi.svg" alt=""><img class="i sm" src="icons/battery-medium.svg" alt=""></div></div>
+
+    <div class="pbody">
+      <div class="phead">
+        <div class="mark"><div class="lp">LP</div><b>Linux Play</b></div>
+        <button class="iconbtn" aria-label="Settings"><img class="i" src="icons/settings.svg" alt=""></button>
+      </div>
+
+      <div class="title">Connect to<br>your host</div>
+      <div class="lead">Same Wi-Fi, no account. Your phone becomes the controller.</div>
+
+      <div class="hostcard">
+        <div class="hostrow">
+          <div class="hicon"><img class="i" src="icons/smartphone.svg" alt=""></div>
+          <div class="who"><b>linuxplay-host</b><span>192.168.64.24 · ready</span></div>
+          <button class="pill">Connect</button>
+        </div>
+      </div>
+
+      <div class="divider">or pair with a code</div>
+
+      <div class="codeboxes">
+        <div class="codebox">4</div><div class="codebox">8</div><div class="codebox">2</div>
+        <div class="codebox">9</div><div class="codebox">1</div><div class="codebox focus">7<i class="caret"></i></div>
+      </div>
+      <button class="bigbtn">Pair</button>
+      <div class="footnote">Find the code on the host: Host → Pairing code. It changes every restart.</div>
+    </div>
+  </div>
+
+  <!-- ============================ 2. PAIR REQUEST =========================== -->
+  <div class="phone" style="--d:.07s">
+    <div class="island"></div>
+    <div class="connect-bg">
+      <div class="hero-move"><img src="assets/hero-1086940.jpg" alt=""></div>
+    </div>
+    <div class="statusbar"><span>9:41</span><div class="side"><img class="i sm" src="icons/wifi.svg" alt=""><img class="i sm" src="icons/battery-medium.svg" alt=""></div></div>
+
+    <div class="pbody">
+      <div class="phead">
+        <div class="mark"><div class="lp">LP</div><b>Linux Play</b></div>
+        <button class="iconbtn" aria-label="Settings"><img class="i" src="icons/settings.svg" alt=""></button>
+      </div>
+      <div class="title">Connect to<br>your host</div>
+      <div class="lead">Same Wi-Fi, no account. Your phone becomes the controller.</div>
+    </div>
+
+    <div class="modal" id="pairModal">
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pairTitle">
+        <div class="ic"><img class="i" src="icons/smartphone.svg" alt=""></div>
+        <h3 id="pairTitle">Pair request</h3>
+        <p><b>linuxplay-host</b> wants to stream to this phone and send input back.</p>
+        <div class="kv"><span>host</span><b>192.168.64.24</b></div>
+        <div class="kv"><span>code</span><b>482 917</b></div>
+        <div class="acts">
+          <button class="deny" data-pair="deny">Decline</button>
+          <button class="allow" data-pair="allow">Allow</button>
+        </div>
+      </div>
+    </div>
+    <div class="toast" id="pairToast" hidden>
+      <img class="i" src="icons/check.svg" alt="">Paired with linuxplay-host
+    </div>
+  </div>
+
+  <!-- ============================== 3. LIBRARY ============================== -->
+  <div class="phone" style="--d:.14s">
+    <div class="island"></div>
+    <div class="libhero" id="libHero">
+      <div class="hero-move">
+        <div class="hero-layer on" data-g="0" style="background-image:url('assets/hero-553850.jpg')"></div>
+        <div class="hero-layer" data-g="1" style="background-image:url('assets/hero-1086940.jpg')"></div>
+        <div class="hero-layer" data-g="2" style="background-image:url('assets/hero-1091500.jpg')"></div>
+        <div class="hero-layer" data-g="3" style="background-image:url('assets/hero-1245620.jpg')"></div>
+      </div>
+    </div>
+
+    <div class="libwrap">
+      <div class="statusbar" style="padding:0"><span>9:41</span><div class="side"><img class="i sm" src="icons/wifi.svg" alt=""><img class="i sm" src="icons/battery-medium.svg" alt=""></div></div>
+
+      <div class="libhead">
+        <div><h1>Library</h1><span class="count">4 games</span></div>
+        <button class="iconbtn" aria-label="Search library"><img class="i" src="icons/search.svg" alt=""></button>
+      </div>
+
+      <div class="hostline"><span class="led"></span>linuxplay-host<span class="ms">12 ms</span></div>
+
+      <div class="libgap"></div>
+
+      <div class="libinfo">
+        <b id="libName">HELLDIVERS 2</b>
+        <span id="libMeta">Steam 553850 · played 3h 12m</span>
+      </div>
+
+      <div class="carousel" id="carousel">
+        <button class="gtile sel" data-game="0" aria-label="HELLDIVERS 2"><div class="art"><img src="assets/helldivers.jpg" alt=""></div></button>
+        <button class="gtile" data-game="1" aria-label="Baldur's Gate 3"><div class="art"><img src="assets/bg3.jpg" alt=""></div></button>
+        <button class="gtile" data-game="2" aria-label="Cyberpunk 2077"><div class="art"><img src="assets/cyberpunk.jpg" alt=""></div></button>
+        <button class="gtile" data-game="3" aria-label="Elden Ring"><div class="art"><img src="assets/eldenring.jpg" alt=""></div></button>
+      </div>
+    </div>
+
+    <nav class="nav" aria-label="Main">
+      <a href="#" class="on" aria-current="page"><img class="i" src="icons/folder.svg" alt="">Library</a>
+      <a href="#"><img class="i" src="icons/gamepad-2.svg" alt="">Controller</a>
+      <a href="#"><img class="i" src="icons/settings.svg" alt="">Settings</a>
+    </nav>
+  </div>
+
+  <!-- ============================= 4. GAME DETAIL =========================== -->
+  <div class="phone" style="--d:.21s">
+    <div class="island"></div>
+    <div class="detail-hero">
+      <div class="hero-move"><img src="assets/hero-553850.jpg" alt=""></div>
+    </div>
+
+    <div class="detail">
+      <div class="statusbar" style="padding:0"><span>9:41</span><div class="side"><img class="i sm" src="icons/wifi.svg" alt=""><img class="i sm" src="icons/battery-medium.svg" alt=""></div></div>
+      <div class="top">
+        <button class="iconbtn" aria-label="Back"><img class="i" src="icons/arrow-left.svg" alt=""></button>
+        <button class="iconbtn" aria-label="Game settings"><img class="i" src="icons/settings.svg" alt=""></button>
+      </div>
+
+      <div class="body">
+        <h1>HELLDIVERS 2</h1>
+        <div class="meta"><span>Steam 553850</span><i></i><span>installed</span><i></i><span>1920×1080 · 60 fps</span></div>
+
+        <button class="bigbtn" data-play style="margin-top:18px;margin-bottom:0">
+          <img class="i" src="icons/play.svg" alt="">Play on host
+        </button>
+
+        <div class="rows">
+          <button class="r"><img class="i" src="icons/gamepad-2.svg" alt=""><span>Controller</span><span class="v">Default</span><img class="i chev" src="icons/chevron-right.svg" alt=""></button>
+          <button class="r"><img class="i" src="icons/sliders-horizontal.svg" alt=""><span>Runner</span><span class="v">GE-Proton9-20</span><img class="i chev" src="icons/chevron-right.svg" alt=""></button>
+          <div class="r"><img class="i" src="icons/wifi.svg" alt=""><span>Stream</span><span class="livev"><span class="led"></span>H.264 · 20 Mbps</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="launch-overlay" id="liveLaunch" hidden>
+      <div class="launch-art"><img src="assets/hero-553850.jpg" alt=""></div>
+      <div class="launch-dim"></div>
+      <div class="lmotes" data-motes></div>
+      <div class="launch-top-l"><span class="lp">LP</span><span>Linux Play</span><span class="st"><i></i>Pixel 8</span></div>
+      <div class="launch-mid">
+        <div class="leyebrow">Starting</div>
+        <div class="ltitle">HELLDIVERS 2</div>
+        <div class="lstage" id="liveStage">Preparing stream</div>
+        <div class="lmeter"><div class="ltrack"><i id="liveBar" style="width:0%"></i></div><span id="livePct">0%</span></div>
+      </div>
+      <div class="lfoot"><span id="liveMeta">Steam · 553850</span><span class="live"><i></i>1920×1080 · 60 fps</span></div>
+    </div>
+
+    <nav class="nav" aria-label="Main">
+      <a href="#" class="on" aria-current="page"><img class="i" src="icons/folder.svg" alt="">Library</a>
+      <a href="#"><img class="i" src="icons/gamepad-2.svg" alt="">Controller</a>
+      <a href="#"><img class="i" src="icons/settings.svg" alt="">Settings</a>
+    </nav>
+  </div>
+</div>
+
+<h2 class="sec" style="margin-top:56px">Transition · launch <span>tap Play → splash → landscape handoff</span></h2>
+<div class="launchrow">
+
+  <!-- launch in progress -->
+  <div class="phone launchphone" style="--d:.42s">
+    <div class="island"></div>
+    <div class="launch-art"><img src="assets/hero-1245620.jpg" alt=""></div>
+    <div class="launch-dim"></div>
+    <div class="lmotes" data-motes></div>
+    <div class="launch-top-l"><span class="lp">LP</span><span>Linux Play</span><span class="st"><i></i>Pixel 8</span></div>
+    <div class="launch-mid">
+      <div class="leyebrow">Starting</div>
+      <div class="ltitle">Elden Ring</div>
+      <div class="lstage">Mounting game files</div>
+      <div class="lmeter"><div class="ltrack"><i style="width:46%"></i></div><span>46%</span></div>
+    </div>
+    <div class="lfoot"><span>Steam · 1245620</span><span class="live"><i></i>1920×1080 · 60 fps</span></div>
+  </div>
+
+  <!-- stream ready, phone about to rotate -->
+  <div class="phone launchphone ready" style="--d:.49s">
+    <div class="island"></div>
+    <div class="launch-art"><img src="assets/hero-1245620.jpg" alt=""></div>
+    <div class="launch-dim"></div>
+    <div class="lmotes" data-motes></div>
+    <div class="launch-top-l"><span class="lp">LP</span><span>Linux Play</span><span class="st"><i></i>Pixel 8</span></div>
+    <div class="launch-mid">
+      <div class="leyebrow">Ready</div>
+      <div class="ltitle">Elden Ring</div>
+      <div class="lstage"><img src="icons/refresh-cw.svg" alt="">Switching to landscape</div>
+      <div class="lmeter"><div class="ltrack"><i style="width:100%"></i></div><span>100%</span></div>
+    </div>
+    <div class="lfoot"><span>Steam · 1245620</span><span class="live"><i></i>1920×1080 · 60 fps</span></div>
+  </div>
+</div>
+
+<h2 class="sec" style="margin-top:56px">Landscape · streaming <span>844 × 390 · translucent controller, editable layout</span></h2>
+<div class="landrow">
+
+  <!-- ============================== 5. IN-GAME ============================== -->
+  <div class="phone land" style="--d:.28s">
+    <div class="gamebg"><div class="hero-move"><img src="assets/hero-553850.jpg" alt=""></div></div>
+
+    <div class="hud">
+      <button class="back" aria-label="Back to library"><img class="i" src="icons/arrow-left.svg" alt=""></button>
+      <b>HELLDIVERS 2</b>
+      <div class="spacer"></div>
+      <div class="chip"><span class="led"></span>60 fps · 12 ms · 20 Mbps</div>
+      <button class="tool" aria-label="Customize controller"><img class="i" src="icons/sliders-horizontal.svg" alt=""></button>
+      <div class="sys"><img class="i" src="icons/wifi.svg" alt=""><img class="i" src="icons/battery-medium.svg" alt=""></div>
+    </div>
+
+    <div class="ctl">
+      <!-- shoulders -->
+      <div class="shoulder" style="left:28px;top:52px">LT</div>
+      <div class="shoulder" style="left:90px;top:52px">LB</div>
+      <div class="shoulder" style="right:28px;top:52px">RT</div>
+      <div class="shoulder" style="right:90px;top:52px">RB</div>
+
+      <!-- d-pad -->
+      <div class="dpad" style="left:28px;top:150px">
+        <div class="bar v"></div><div class="bar h"></div><div class="mid"></div>
+        <i class="up"></i><i class="dn"></i><i class="lf"></i><i class="rg"></i>
+      </div>
+
+      <!-- sticks -->
+      <div class="stick" style="left:172px;top:254px"></div>
+      <div class="stick" style="right:190px;top:254px"></div>
+
+      <!-- face buttons -->
+      <div class="abxy" style="right:28px;top:132px">
+        <div class="cbtn y">Y</div><div class="cbtn x">X</div>
+        <div class="cbtn b">B</div><div class="cbtn a">A</div>
+      </div>
+
+      <!-- menu / home -->
+      <button class="mini" style="left:372px;bottom:14px" aria-label="Menu"><img class="i" src="icons/sliders-horizontal.svg" alt=""></button>
+      <button class="mini" style="left:412px;bottom:14px" aria-label="Home"><img class="i" src="icons/power.svg" alt=""></button>
+    </div>
+  </div>
+
+  <!-- ============================ 6. CONTROLLER EDITOR ====================== -->
+  <div class="phone land" style="--d:.35s">
+    <div class="gamebg"><div class="hero-move"><img src="assets/hero-553850.jpg" alt=""></div></div>
+
+    <div class="hud">
+      <button class="back" aria-label="Back"><img class="i" src="icons/arrow-left.svg" alt=""></button>
+      <b>Controller layout</b>
+      <div class="spacer"></div>
+      <div class="chip">60 fps · 12 ms</div>
+      <div class="sys"><img class="i" src="icons/wifi.svg" alt=""><img class="i" src="icons/battery-medium.svg" alt=""></div>
+    </div>
+
+    <div class="ctl">
+      <div class="shoulder" style="left:24px;top:50px">LT</div>
+      <div class="shoulder" style="left:86px;top:50px">LB</div>
+      <div class="shoulder" style="right:328px;top:50px">RT</div>
+      <div class="shoulder" style="right:266px;top:50px">RB</div>
+
+      <div class="dpad" style="left:24px;top:150px">
+        <div class="bar v"></div><div class="bar h"></div><div class="mid"></div>
+        <i class="up"></i><i class="dn"></i><i class="lf"></i><i class="rg"></i>
+      </div>
+
+      <div class="stick" style="left:162px;top:268px"></div>
+      <div class="stick" style="left:468px;top:282px"></div>
+
+      <div class="abxy" style="left:300px;top:150px">
+        <div class="cbtn y">Y</div><div class="cbtn x">X</div>
+        <div class="cbtn b">B</div><div class="cbtn a sel">A</div>
+      </div>
+
+      <div class="selring" style="left:347px;top:249px;width:56px;height:56px"></div>
+      <div class="handle" style="left:342px;top:244px"></div>
+      <div class="handle" style="left:398px;top:244px"></div>
+      <div class="handle" style="left:342px;top:300px"></div>
+      <div class="handle" style="left:398px;top:300px"></div>
+    </div>
+
+    <div class="panel">
+      <h4>Controller layout</h4>
+      <div class="pnote">Drag to move · pinch to resize</div>
+
+      <div class="prow">
+        <label>Size <b>100%</b></label>
+        <div class="track"><i style="width:64%"></i><u style="left:64%"></u></div>
+      </div>
+      <div class="prow">
+        <label>Opacity <b>72%</b></label>
+        <div class="track"><i style="width:72%"></i><u style="left:72%"></u></div>
+      </div>
+      <div class="prow rowspace"><span>Show labels</span><div class="sw"></div></div>
+
+      <div class="bind">A<span>bind</span>Space</div>
+
+      <div class="sp"></div>
+      <button class="add">Add component</button>
+      <button class="save">Save layout</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const phones = [...document.querySelectorAll('.phone')];
+
+  /* ---- pointer parallax, smoothed with a lerp ---------------------------- */
+  const state = phones.map(() => ({ tx: 0, ty: 0, x: 0, y: 0 }));
+
+  phones.forEach((phone, i) => {
+    phone.addEventListener('pointermove', e => {
+      const r = phone.getBoundingClientRect();
+      state[i].tx = ((e.clientX - r.left) / r.width - .5) * 2;
+      state[i].ty = ((e.clientY - r.top) / r.height - .5) * 2;
+    });
+    phone.addEventListener('pointerleave', () => {
+      state[i].tx = 0;
+      state[i].ty = 0;
+    });
+  });
+
+  function loop(t) {
+    const s = t / 1000;
+    phones.forEach((phone, i) => {
+      const st = state[i];
+      st.x += (st.tx - st.x) * .065;
+      st.y += (st.ty - st.y) * .065;
+      const dx = st.x * -16 + Math.sin(s * .17 + i * 1.3) * 7;
+      const dy = st.y * -11 + Math.cos(s * .13 + i * .9) * 5;
+      phone.style.setProperty('--dx', dx.toFixed(2) + 'px');
+      phone.style.setProperty('--dy', dy.toFixed(2) + 'px');
+      phone.style.setProperty('--bdx', (-dx * .22).toFixed(2) + 'px');
+      phone.style.setProperty('--bdy', (-dy * .22).toFixed(2) + 'px');
+      phone.style.setProperty('--tx', (st.x * 3.2).toFixed(2) + 'deg');
+      phone.style.setProperty('--ty', (st.y * -2.4).toFixed(2) + 'deg');
+    });
+    if (!reduce) requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  /* ---- library selection crossfades the backdrop ------------------------ */
+  const games = [
+    { name: 'HELLDIVERS 2', meta: 'Steam 553850 · played 3h 12m' },
+    { name: "Baldur's Gate 3", meta: 'Steam 1086940 · played 42h 06m' },
+    { name: 'Cyberpunk 2077', meta: 'Steam 1091500 · played 18h 44m' },
+    { name: 'Elden Ring', meta: 'Steam 1245620 · played 27h 31m' }
+  ];
+  const tiles = [...document.querySelectorAll('.gtile')];
+  const layers = [...document.querySelectorAll('.hero-layer')];
+  const nameEl = document.getElementById('libName');
+  const metaEl = document.getElementById('libMeta');
+
+  function selectGame(i) {
+    tiles.forEach((tile, j) => {
+      tile.classList.toggle('sel', i === j);
+      tile.setAttribute('aria-pressed', i === j ? 'true' : 'false');
+    });
+    layers.forEach((layer, j) => layer.classList.toggle('on', i === j));
+    nameEl.textContent = games[i].name;
+    metaEl.textContent = games[i].meta;
+    tiles[i].scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', inline: 'center', block: 'nearest' });
+  }
+
+  tiles.forEach((tile, i) => {
+    tile.setAttribute('role', 'button');
+    tile.addEventListener('click', () => {
+      if (!tile.classList.contains('sel')) playSfx('select', .45);
+      selectGame(i);
+    });
+    tile.addEventListener('focus', () => selectGame(i));
+  });
+
+  /* ---- sounds ------------------------------------------------------------ */
+  const SFX = {
+    start: 'assets/sfx/ps5_start.mp3',
+    back: 'assets/sfx/ps5-back-button.mp3',
+    notify: 'assets/sfx/ps5-notification.mp3',
+    select: 'assets/sfx/ps5-selection-button.mp3'
+  };
+  const sfxBase = {};
+  Object.entries(SFX).forEach(([k, src]) => {
+    const a = new Audio(src);
+    a.preload = 'auto';
+    a.volume = .5;
+    sfxBase[k] = a;
+  });
+  function playSfx(k, vol) {
+    const base = sfxBase[k];
+    if (!base) return;
+    const a = base.cloneNode(true);
+    a.volume = vol ?? base.volume;
+    a.play().catch(() => {});
+  }
+
+  /* ---- pair request ------------------------------------------------------ */
+  const modal = document.getElementById('pairModal');
+  const toast = document.getElementById('pairToast');
+  document.querySelectorAll('[data-pair]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (btn.dataset.pair === 'allow') {
+        modal.hidden = true;
+        toast.hidden = false;
+        playSfx('notify', .55);
+      } else {
+        modal.hidden = true;
+        playSfx('back', .4);
+      }
+    });
+  });
+  modal.addEventListener('click', e => {
+    if (e.target === modal) modal.hidden = true;
+  });
+
+  /* ---- launch transition ------------------------------------------------- */
+  document.querySelectorAll('[data-motes]').forEach(box => {
+    for (let i = 0; i < 16; i++) {
+      const m = document.createElement('i');
+      m.style.left = (4 + Math.random() * 92).toFixed(1) + '%';
+      m.style.top = (8 + Math.random() * 84).toFixed(1) + '%';
+      m.style.opacity = (.12 + Math.random() * .3).toFixed(2);
+      m.style.animationDuration = (7 + Math.random() * 9).toFixed(1) + 's';
+      m.style.animationDelay = (-Math.random() * 12).toFixed(1) + 's';
+      box.appendChild(m);
+    }
+  });
+
+  const live = document.getElementById('liveLaunch');
+  const liveBar = document.getElementById('liveBar');
+  const livePct = document.getElementById('livePct');
+  const liveStage = document.getElementById('liveStage');
+  const playBtn = document.querySelector('.detail .bigbtn[data-play]');
+  let liveToken = 0;
+
+  function closeLive() {
+    liveToken++;
+    live.hidden = true;
+  }
+
+  playBtn?.addEventListener('click', () => {
+    const token = ++liveToken;
+    live.hidden = false;
+    liveBar.style.width = '0%';
+    livePct.textContent = '0%';
+    liveStage.textContent = 'Preparing stream';
+    playSfx('start', .6);
+
+    const dur = reduce ? 500 : 2800;
+    const t0 = performance.now();
+    const stages = ['Preparing stream', 'Mounting game files', 'Capturing display', 'Negotiating stream'];
+    let stageIdx = 0;
+    (function frame(now) {
+      if (token !== liveToken) return;
+      const k = Math.min(1, (now - t0) / dur);
+      const e = 1 - Math.pow(1 - k, 2.4);
+      liveBar.style.width = (e * 100).toFixed(1) + '%';
+      livePct.textContent = Math.round(e * 100) + '%';
+      const idx = e < .34 ? 0 : e < .62 ? 1 : e < .86 ? 2 : 3;
+      if (idx !== stageIdx) { stageIdx = idx; liveStage.textContent = stages[idx]; }
+      if (k < 1) return requestAnimationFrame(frame);
+      liveStage.innerHTML = '<img src="icons/refresh-cw.svg" alt="">Switching to landscape';
+      setTimeout(() => { if (token === liveToken) closeLive(); }, reduce ? 700 : 1800);
+    })(t0);
+  });
+
+  live?.addEventListener('click', () => {
+    playSfx('back', .4);
+    closeLive();
+  });
+
+  document.addEventListener('click', e => {
+    if (e.target.closest('#liveLaunch') || e.target.closest('.detail .bigbtn') ||
+        e.target.closest('[data-pair]') || e.target.closest('.gtile')) return;
+    playSfx('back', .32);
+  });
+})();
+</script>
+</body>
+</html>

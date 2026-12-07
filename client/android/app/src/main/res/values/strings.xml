@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Linux Play</string>
+    <string name="title_activity_main">Linux Play</string>
+    <string name="package_name">com.linuxplay.client</string>
+    <string name="custom_url_scheme">com.linuxplay.client</string>
+</resources>
