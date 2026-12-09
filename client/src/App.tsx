@@ -2,6 +2,7 @@ import { Match, Show, Switch, createSignal, onSettled, untrack } from "solid-js"
 import {
   GameDto,
   Session,
+  applyDisplayHz,
   clearSession,
   fetchGames,
   launchGame,
@@ -75,6 +76,10 @@ export default function App() {
   onSettled(() => () => {
     if (toastTimer) clearTimeout(toastTimer);
   });
+
+  // Terapkan refresh rate tersimpan ke native Android (unlock 60/90/120/Auto).
+  // Komponen Solid berjalan sekali saat dibuat.
+  applyDisplayHz();
 
   function showToast(msg: string) {
     setToast(msg);

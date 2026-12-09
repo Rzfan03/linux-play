@@ -70,7 +70,7 @@ export function Detail(props: {
             >
               <Icon name="gamepad-2" />
               <span>Controller</span>
-              <span class="v">Default</span>
+              <span class="v">Per game</span>
               <Icon name="chevron-right" class="chev" />
             </button>
             <button class="r" onClick={() => playSfx("select", 0.4)}>

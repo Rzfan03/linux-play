@@ -64,24 +64,29 @@ jobs:
           cmdline-tools-version: "13114758"
           packages: "platform-tools platforms;android-36 build-tools;36.0.0"
 
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.8.0
+
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: "24"
-          cache: npm
-          cache-dependency-path: client/package-lock.json
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
 
       - name: Install client dependencies
         working-directory: client
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       - name: Build web client
         working-directory: client
-        run: npm run build
+        run: pnpm run build
 
       - name: Sync Capacitor Android
         working-directory: client
-        run: npx cap sync android
+        run: pnpm exec cap sync android
 
       - name: Build debug APK
         working-directory: client/android

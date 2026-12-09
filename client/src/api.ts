@@ -152,9 +152,14 @@ export function clearSession(): void {
   }
 }
 
-export function loadLayout<T>(fallback: T): T {
+/** Kunci layout: per-game bila gameId diberikan, global sebagai fallback lama. */
+function layoutKey(gameId?: string | null): string {
+  return gameId ? `${K_LAYOUT}.game.${gameId}` : K_LAYOUT;
+}
+
+export function loadLayout<T>(fallback: T, gameId?: string | null): T {
   try {
-    const raw = localStorage.getItem(K_LAYOUT);
+    const raw = localStorage.getItem(layoutKey(gameId));
     if (raw) return JSON.parse(raw) as T;
   } catch {
     /* abaikan */
@@ -162,10 +167,48 @@ export function loadLayout<T>(fallback: T): T {
   return fallback;
 }
 
-export function saveLayout<T>(layout: T): void {
+export function saveLayout<T>(layout: T, gameId?: string | null): void {
   try {
-    localStorage.setItem(K_LAYOUT, JSON.stringify(layout));
+    localStorage.setItem(layoutKey(gameId), JSON.stringify(layout));
   } catch {
     /* abaikan */
   }
+}
+
+// ---------------------------------------------------------- refresh rate
+
+const K_HZ = "linuxplay.displayHz.v1";
+
+/** 0 = Auto/Unlock (refresh tertinggi yang didukung layar HP). */
+export type DisplayHz = 0 | 60 | 90 | 120;
+
+export function displayHz(): DisplayHz {
+  try {
+    const v = Number(localStorage.getItem(K_HZ) ?? 0);
+    return v === 60 || v === 90 || v === 120 ? v : 0;
+  } catch {
+    return 0;
+  }
+}
+
+interface NativeRefreshBridge {
+  setRefreshRate?: (hz: number) => void;
+}
+
+/** Simpan pilihan refresh rate + terapkan ke native Android bila tersedia
+ *  (bridge `LinuxPlayNative` dari MainActivity; di browser biasa hanya tersimpan). */
+export function applyDisplayHz(hz: DisplayHz = displayHz()): DisplayHz {
+  try {
+    localStorage.setItem(K_HZ, String(hz));
+  } catch {
+    /* abaikan */
+  }
+  try {
+    const native = (window as unknown as { LinuxPlayNative?: NativeRefreshBridge })
+      .LinuxPlayNative;
+    native?.setRefreshRate?.(hz);
+  } catch {
+    /* abaikan */
+  }
+  return hz;
 }

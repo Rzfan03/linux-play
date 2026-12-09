@@ -213,16 +213,26 @@ function migrateV1(): SavedLayoutV2 {
   };
 }
 
-function initialLayout(): SavedLayoutV2 {
-  const saved = loadLayout<SavedLayoutV2 | null>(null);
-  if (saved && Array.isArray(saved.gamepad) && Array.isArray(saved.pc)) {
-    return {
-      mode: saved.mode === "pc" ? "pc" : "gamepad",
-      showLabels: saved.showLabels ?? true,
-      gamepad: normalizeItems(saved.gamepad, defaultGamepadLayout()),
-      pc: normalizeItems(saved.pc, defaultPcLayout()),
-    };
-  }
+function normalizeSaved(saved: SavedLayoutV2): SavedLayoutV2 {
+  return {
+    mode: saved.mode === "pc" ? "pc" : "gamepad",
+    showLabels: saved.showLabels ?? true,
+    gamepad: normalizeItems(saved.gamepad, defaultGamepadLayout()),
+    pc: normalizeItems(saved.pc, defaultPcLayout()),
+  };
+}
+
+function isSaved(v: SavedLayoutV2 | null): v is SavedLayoutV2 {
+  return !!v && Array.isArray(v.gamepad) && Array.isArray(v.pc);
+}
+
+/** Layout per-game (HP). Game yang belum punya layout sendiri mewarisi
+ *  layout global lama sebagai seed, lalu tersimpan per-game saat diedit. */
+function initialLayout(gameId: string | null): SavedLayoutV2 {
+  const perGame = gameId ? loadLayout<SavedLayoutV2 | null>(null, gameId) : null;
+  if (isSaved(perGame)) return normalizeSaved(perGame);
+  const global = loadLayout<SavedLayoutV2 | null>(null);
+  if (isSaved(global)) return normalizeSaved(global);
   return migrateV1();
 }
 
@@ -286,13 +296,14 @@ export function GameScreen(props: {
   onExit: () => void;
   onToast: (msg: string) => void;
 }) {
-  const init = initialLayout();
+  const init = initialLayout(props.game?.id ?? null);
   const layouts: Record<Mode, CtlItem[]> = {
     gamepad: init.gamepad.map((i) => ({ ...i, kx: 0, ky: 0 })),
     pc: init.pc.map((i) => ({ ...i, kx: 0, ky: 0 })),
   };
   const [mode, setModeSignal] = createSignal<Mode>(init.mode);
   const [bindPicker, setBindPicker] = createSignal(false);
+  const [addMenu, setAddMenu] = createSignal(false);
   const [items, setItems] = createStore<CtlItem[]>(layouts[init.mode]);
   const [showLabels, setShowLabels] = createSignal(init.showLabels);
   const [editing, setEditing] = createSignal(!!props.editing);
@@ -325,7 +336,7 @@ export function GameScreen(props: {
       gamepad: layouts.gamepad,
       pc: layouts.pc,
     };
-    saveLayout(payload);
+    saveLayout(payload, props.game?.id ?? null);
     savedSnapshot = JSON.stringify(payload);
   }
 
@@ -336,6 +347,7 @@ export function GameScreen(props: {
     setItems(() => layouts[m].map((i) => ({ ...i, kx: 0, ky: 0 })));
     setSelId(layouts[m][0]?.id ?? selId());
     setBindPicker(false);
+    setAddMenu(false);
     persistLayout();
     playSfx("select", 0.45);
   }
@@ -488,17 +500,27 @@ export function GameScreen(props: {
     const origY = item.y;
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
+    let moved = false;
     const move = (ev: PointerEvent) => {
       const s = stageScale();
       const [w, h] = SIZE[item.kind];
       const nx = Math.min(DW - w, Math.max(0, origX + (ev.clientX - startX) / s));
       const ny = Math.min(DH - h, Math.max(0, origY + (ev.clientY - startY) / s));
+      if (Math.abs(ev.clientX - startX) > 6 || Math.abs(ev.clientY - startY) > 6) {
+        moved = true;
+      }
       patchItem(item.id, { x: nx, y: ny });
     };
     const up = () => {
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", up);
+      // Ketuk tanpa geser = buka dropdown bind tombol ini.
+      if (!moved) {
+        setAddMenu(false);
+        setBindPicker(true);
+        playSfx("select", 0.4);
+      }
     };
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", up);
@@ -560,7 +582,11 @@ export function GameScreen(props: {
       const clean = layouts[mode()].map((i) => ({ ...i, kx: 0, ky: 0 }));
       setItems(() => clean);
       playSfx("notify", 0.55);
-      props.onToast("Layout controller disimpan");
+      props.onToast(
+        props.game
+          ? `Layout controller ${props.game.title} disimpan`
+          : "Layout controller disimpan",
+      );
     } else {
       const prev = JSON.parse(savedSnapshot) as SavedLayoutV2;
       layouts.gamepad = prev.gamepad;
@@ -572,17 +598,26 @@ export function GameScreen(props: {
     }
     setEditing(false);
     setBindPicker(false);
+    setAddMenu(false);
   }
 
-  function addComponent() {
+  /** Tambah tombol dari menu dropdown Add component. Tombol baru langsung
+   *  punya bind awal sesuai kategorinya dan dropdown bind-nya terbuka,
+   *  jadi keybind bisa diganti saat itu juga (gamepad / keyboard / mouse). */
+  function addComponent(
+    cat: "gamepad" | "pc" | "mouse" = mode() === "gamepad" ? "gamepad" : "pc",
+  ) {
+    setAddMenu(false);
     const id = `added-${Date.now()}`;
-    const kind: Kind = mode() === "gamepad" ? "face" : "extra";
+    const kind: Kind = cat === "gamepad" ? "face" : "extra";
+    const bind =
+      cat === "gamepad" ? "pad:A" : cat === "mouse" ? "mouse:left" : "key:Space";
     setItems((s) => {
       s.push({
         id,
         kind,
-        label: "?",
-        bind: "none",
+        label: bindShort(bind),
+        bind,
         x: DW / 2 - 23,
         y: DH / 2 - 23,
         scale: 1,
@@ -872,7 +907,10 @@ export function GameScreen(props: {
       <Show when={editing()}>
         <div class="panel">
           <h4>Controller layout</h4>
-          <div class="pnote">Drag to move · pinch to resize</div>
+          <div class="pnote">
+            Drag to move · tap tombol untuk bind
+            {props.game ? ` · ${props.game.title}` : ""}
+          </div>
           <div class="mode-seg" style={{ "margin-top": "12px" }}>
             <button
               class={mode() === "gamepad" ? "on" : ""}
@@ -926,22 +964,33 @@ export function GameScreen(props: {
           </div>
           <Show when={bindPicker()}>
             <div class="bindlist">
-              {(mode() === "gamepad" ? PAD_BINDS : PC_BINDS).map((b) => (
-                <button
-                  class={`bindopt ${selected().bind === b ? "on" : ""}`}
-                  onClick={() => {
-                    const patch: Partial<CtlItem> = { bind: b };
-                    if (selected().kind === "extra" || selected().kind === "face") {
-                      patch.label = bindShort(b);
-                    }
-                    patchItem(selected().id, patch);
-                    setBindPicker(false);
-                    playSfx("select", 0.45);
-                  }}
-                >
-                  {b === "none" ? "—" : bindShort(b)}
-                  <span>{b}</span>
-                </button>
+              {[
+                { title: "Gamepad", binds: PAD_BINDS },
+                { title: "PC & mouse", binds: PC_BINDS },
+              ].map((group) => (
+                <>
+                  <div class="bindhead">{group.title}</div>
+                  {group.binds.map((b) => (
+                    <button
+                      class={`bindopt ${selected().bind === b ? "on" : ""}`}
+                      onClick={() => {
+                        const patch: Partial<CtlItem> = { bind: b };
+                        if (
+                          selected().kind === "extra" ||
+                          selected().kind === "face"
+                        ) {
+                          patch.label = bindShort(b);
+                        }
+                        patchItem(selected().id, patch);
+                        setBindPicker(false);
+                        playSfx("select", 0.45);
+                      }}
+                    >
+                      {bindShort(b)}
+                      <span>{b}</span>
+                    </button>
+                  ))}
+                </>
               ))}
               <button
                 class={`bindopt ${(selected().bind ?? "none") === "none" ? "on" : ""}`}
@@ -958,9 +1007,44 @@ export function GameScreen(props: {
           </Show>
 
           <div class="sp" />
-          <button class="add" onClick={addComponent}>
-            Add component
-          </button>
+          <div class="addwrap">
+            <button
+              class="add"
+              aria-haspopup="menu"
+              aria-expanded={addMenu() ? "true" : "false"}
+              onClick={() => {
+                setAddMenu(!addMenu());
+                playSfx("select", 0.4);
+              }}
+            >
+              Add component <Icon name="chevron-down" />
+            </button>
+            <Show when={addMenu()}>
+              <div class="addmenu" role="menu" aria-label="Tambah tombol">
+                <button
+                  class="bindopt"
+                  role="menuitem"
+                  onClick={() => addComponent("gamepad")}
+                >
+                  Gamepad<span>pad:…</span>
+                </button>
+                <button
+                  class="bindopt"
+                  role="menuitem"
+                  onClick={() => addComponent("pc")}
+                >
+                  Keyboard<span>key:…</span>
+                </button>
+                <button
+                  class="bindopt"
+                  role="menuitem"
+                  onClick={() => addComponent("mouse")}
+                >
+                  Mouse<span>mouse:…</span>
+                </button>
+              </div>
+            </Show>
+          </div>
           <Show when={selected().kind === "extra" || selected().kind === "face"}>
             <button class="remove" onClick={removeSelected}>
               Remove component
