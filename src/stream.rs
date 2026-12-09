@@ -390,6 +390,18 @@ struct InputState {
     kb_keymap_applied: bool,
 }
 
+/// Clone fd keymap untuk dikirim ke virtual keyboard, selalu dari offset 0.
+/// `try_clone` berbagi offset dengan fd asli, dan compositor bisa
+/// meninggalkannya di akhir isi keymap — keymap kosong/gagal parse membuat
+/// compositor menghancurkan resource virtual keyboard.
+fn keymap_fd(fd: &OwnedFd) -> Option<OwnedFd> {
+    let cloned = fd.try_clone().ok()?;
+    unsafe {
+        libc::lseek(cloned.as_raw_fd(), 0, libc::SEEK_SET);
+    }
+    Some(cloned)
+}
+
 impl InputState {
     fn time_ms(&self) -> u32 {
         self.start.elapsed().as_millis() as u32
@@ -411,7 +423,7 @@ impl InputState {
         }
         if !self.kb_keymap_applied {
             if let (Some(kb), Some((fmt, fd, size))) = (&self.vkb, &self.keymap) {
-                if let Ok(fd2) = fd.try_clone() {
+                if let Some(fd2) = keymap_fd(fd) {
                     kb.keymap(*fmt, fd2.as_fd(), *size);
                     self.kb_keymap_applied = true;
                 }
@@ -495,13 +507,17 @@ impl Dispatch<WlKeyboard, ()> for InputState {
                 Ok(f) => f.into(),
                 Err(_) => return,
             };
+            if fmt == 0 {
+                // NoKeymap: virtual keyboard tidak boleh dipakai kirim tombol.
+                return;
+            }
             let applied = if let Some(vkb) = &state.vkb {
-                match fd.try_clone() {
-                    Ok(fd2) => {
+                match keymap_fd(&fd) {
+                    Some(fd2) => {
                         vkb.keymap(fmt, fd2.as_fd(), size);
                         true
                     }
-                    Err(_) => false,
+                    None => false,
                 }
             } else {
                 false
@@ -584,16 +600,24 @@ fn input_connect_run(rx: &mpsc::Receiver<InputCmd>) -> Result<(), String> {
         kb_keymap_applied: false,
     };
     let deadline = Instant::now() + Duration::from_secs(3);
-    while Instant::now() < deadline && state.pointer.is_none() {
+    // Tunggu pointer DAN keymap keyboard diterapkan ke virtual keyboard.
+    // Berhenti di pointer saja membuat tombol pertama dikirim sebelum
+    // keymap terpasang; compositor lalu memutus koneksi (broken pipe)
+    // dan reconnect mengulang race yang sama. Pointer-only tetap lanjut.
+    while Instant::now() < deadline
+        && !(state.pointer.is_some()
+            && (state.kb_keymap_applied || !state.caps_keyboard))
+    {
         queue
             .blocking_dispatch(&mut state)
             .map_err(|e| format!("dispatch awal: {e}"))?;
     }
     state.try_create_devices(&qh);
     eprintln!(
-        "[linux-play] input devices: pointer={} keyboard={}",
+        "[linux-play] input devices: pointer={} keyboard={} keymap={}",
         state.pointer.is_some(),
-        state.vkb.is_some()
+        state.vkb.is_some(),
+        state.kb_keymap_applied
     );
 
     // Arah stick yang sedang tertekan (untuk mode keyboard fallback):
@@ -650,7 +674,9 @@ fn input_connect_run(rx: &mpsc::Receiver<InputCmd>) -> Result<(), String> {
                 }
             }
             InputCmd::Key(code, down) => {
-                if let Some(kb) = &state.vkb {
+                // Key hanya boleh dikirim setelah keymap terpasang;
+                // selain itu compositor memutus koneksi (broken pipe).
+                if let Some(kb) = state.vkb.as_ref().filter(|_| state.kb_keymap_applied) {
                     if let Some(ev) = evdev_code(&code) {
                         kb.key(
                             t,
@@ -665,7 +691,10 @@ fn input_connect_run(rx: &mpsc::Receiver<InputCmd>) -> Result<(), String> {
                 }
             }
             InputCmd::Pad(btn, down) => {
-                if let (Some(kb), Some(name)) = (&state.vkb, pad_to_key(&btn)) {
+                if let (Some(kb), Some(name)) = (
+                    state.vkb.as_ref().filter(|_| state.kb_keymap_applied),
+                    pad_to_key(&btn),
+                ) {
                     if let Some(ev) = evdev_code(name) {
                         kb.key(
                             t,
@@ -680,7 +709,7 @@ fn input_connect_run(rx: &mpsc::Receiver<InputCmd>) -> Result<(), String> {
                 }
             }
             InputCmd::PadAxis(id, x, y) => {
-                if let Some(kb) = &state.vkb {
+                if let Some(kb) = state.vkb.as_ref().filter(|_| state.kb_keymap_applied) {
                     let codes: [&str; 4] = if id == "stickR" {
                         ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]
                     } else {
